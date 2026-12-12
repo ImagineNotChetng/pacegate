@@ -1,17 +1,22 @@
 {
   "name": "pacegate",
-  "version": "2.0.0-rc.0",
-  "description": "Per-developer budgets, model rules and a live usage dashboard for Claude Code teams. Self-hosted, no proxy. Not affiliated with Anthropic.",
+  "version": "2.0.0",
+  "description": "Per-developer usage budgets, model rules and a live usage dashboard for Claude Code teams where every developer has their own seat or a company credential. Hooks only, self-hosted, no proxy. Not affiliated with Anthropic.",
   "type": "module",
-  "bin": { "pacegate": "bin/pacegate.js" },
+  "bin": {
+    "pacegate": "bin/pacegate.js"
+  },
   "files": [
     "bin/",
     "src/",
     "dashboard/dist/",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
-  "engines": { "node": ">=22.5.0" },
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
     "start": "node bin/pacegate.js server",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
@@ -20,10 +25,26 @@
     "build:dashboard": "node scripts/build-dashboard.js",
     "demo:seed": "node bin/pacegate.js demo-seed"
   },
-  "keywords": ["claude-code", "budgets", "usage", "governance", "hooks", "self-hosted"],
-  "repository": { "type": "git", "url": "git+https://github.com/farisbasha/pacegate.git" },
+  "keywords": [
+    "claude-code",
+    "claude-code-hooks",
+    "budgets",
+    "usage-limits",
+    "cost-tracking",
+    "usage-dashboard",
+    "governance",
+    "hooks",
+    "self-hosted",
+    "developer-tools"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/farisbasha/pacegate.git"
+  },
   "homepage": "https://github.com/farisbasha/pacegate#readme",
-  "bugs": { "url": "https://github.com/farisbasha/pacegate/issues" },
+  "bugs": {
+    "url": "https://github.com/farisbasha/pacegate/issues"
+  },
   "license": "MIT",
   "author": "Basha"
 }

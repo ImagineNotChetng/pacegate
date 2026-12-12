@@ -1,10 +1,15 @@
 # Pacegate server image. Build from the repo root: docker build -f docker/Dockerfile .
-FROM node:22-alpine AS build
+# The dashboard build is the same on every platform, so it runs once on the build machine's platform.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /src
 COPY . .
 RUN node scripts/build-dashboard.js
 
 FROM node:22-alpine
+LABEL org.opencontainers.image.source="https://github.com/farisbasha/pacegate" \
+      org.opencontainers.image.title="Pacegate" \
+      org.opencontainers.image.description="Usage budgets, model rules and a live usage dashboard for Claude Code teams. Hooks only, self-hosted." \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production DATA_DIR=/data PORT=8787 HOST=0.0.0.0
 WORKDIR /app
 COPY --from=build /src/package.json /src/LICENSE ./
