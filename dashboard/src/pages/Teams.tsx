@@ -56,8 +56,8 @@ export function TeamsPage() {
                 }
               >
                 <dl className="grid grid-cols-2 gap-4 border-b border-line pb-4">
-                  <div><dt className="text-[12.5px] text-ink-3">Today</dt><dd className="num text-[18px] font-semibold text-ink">{usd(today)}</dd></div>
-                  <div><dt className="text-[12.5px] text-ink-3">This month</dt><dd className="num text-[18px] font-semibold text-ink">{usd(month)}</dd></div>
+                  <div><dt className="text-[12.5px] text-ink-3">Today, estimated</dt><dd className="num text-[18px] font-semibold text-ink">{usd(today)}</dd></div>
+                  <div><dt className="text-[12.5px] text-ink-3">This month, estimated</dt><dd className="num text-[18px] font-semibold text-ink">{usd(month)}</dd></div>
                 </dl>
                 <div className="mt-4 space-y-3">
                   <div className="flex items-start justify-between gap-3">

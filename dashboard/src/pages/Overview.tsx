@@ -7,7 +7,7 @@ import { int, modelName, tokens, usd } from '../lib/format'
 import type { Metric, Overview, TimePoint } from '../lib/types'
 import { BarList, StackedBars, lastNDays, seriesColor } from '../components/charts'
 import { BudgetMeter, LiveFeed } from '../components/domain'
-import { Avatar, Button, EmptyState, ErrorState, Estimated, PageHeader, Panel, Segmented, Skeleton, SkeletonRows } from '../components/ui'
+import { Avatar, EmptyState, ErrorState, Estimated, PageHeader, Panel, Segmented, Skeleton, SkeletonRows, LinkButton } from '../components/ui'
 
 export function OverviewPage() {
   const { settings } = useSession()
@@ -54,7 +54,7 @@ export function OverviewPage() {
 
       {noData && (
         <Panel className="mb-6">
-          <EmptyState title="No usage yet" action={<a href={href('/enroll')}><Button variant="primary">Enroll a device</Button></a>}>
+          <EmptyState title="No usage yet" action={<LinkButton variant="primary" href={href('/enroll')}>Enroll a device</LinkButton>}>
             Add developers, then enroll their machines. Usage shows up here within a minute of their first prompt.
           </EmptyState>
         </Panel>
@@ -118,7 +118,7 @@ export function OverviewPage() {
           {loading ? <div className="px-5 pb-4"><SkeletonRows rows={6} /></div> : <LiveFeed initial={o?.recent_activity || []} now={now} />}
         </Panel>
         <div className="grid min-w-0 gap-6">
-          <Panel title="Top developers today">
+          <Panel title="Top developers today" description="Estimated USD">
             {loading ? <SkeletonRows rows={4} /> : (
               <BarList
                 metric="usd"
@@ -129,7 +129,7 @@ export function OverviewPage() {
               />
             )}
           </Panel>
-          <Panel title="Model mix today">
+          <Panel title="Model mix today" description="Estimated USD">
             {loading ? <SkeletonRows rows={3} /> : (
               <BarList
                 metric="usd"

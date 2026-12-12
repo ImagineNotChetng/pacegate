@@ -1,6 +1,6 @@
 import {
   createContext, useCallback, useContext, useEffect, useId, useRef, useState,
-  type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
+  type AnchorHTMLAttributes, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react'
 import { ESTIMATED, initials } from '../lib/format'
@@ -22,11 +22,17 @@ export function Mark({ size = 28, mono = false, onDark = false }: { size?: numbe
   )
 }
 
-export function Wordmark({ className }: { className?: string }) {
+/** Brand lockup (outlined SVG from brand/). tone: on a dark surface, a light surface, or follow the theme. */
+export function Lockup({ tone = 'auto', height = 28, className }: { tone?: 'dark' | 'light' | 'auto'; height?: number; className?: string }) {
+  const img = (file: string, cls?: string) => (
+    <img src={`./brand/${file}`} alt="Pacegate" height={height} style={{ height, width: 'auto' }} className={cls} />
+  )
+  if (tone === 'dark') return <span className={cx('inline-flex', className)}>{img('lockup-dark.svg')}</span>
+  if (tone === 'light') return <span className={cx('inline-flex', className)}>{img('lockup-light.svg')}</span>
   return (
-    <span className={cx('inline-flex items-center gap-2.5', className)}>
-      <Mark size={26} />
-      <span className="font-display text-[17px] font-semibold tracking-[-0.01em]">Pacegate</span>
+    <span className={cx('inline-flex', className)}>
+      {img('lockup-light.svg', 'dark:hidden')}
+      {img('lockup-dark.svg', 'hidden dark:block')}
     </span>
   )
 }
@@ -34,30 +40,41 @@ export function Wordmark({ className }: { className?: string }) {
 /* ---------------- Buttons ---------------- */
 
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'danger-ghost'
+
+export function btnClass(variant: BtnVariant = 'secondary', size: 'sm' | 'md' = 'md', className?: string) {
+  return cx(
+    'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] font-medium transition-colors',
+    'disabled:cursor-not-allowed disabled:opacity-55',
+    size === 'sm' ? 'h-8 px-2.5 text-[13px]' : 'h-9 px-3.5 text-sm',
+    variant === 'primary' && 'bg-accent text-accent-ink hover:bg-accent-hover',
+    variant === 'secondary' && 'border border-line-strong bg-surface text-ink hover:bg-surface-2',
+    variant === 'ghost' && 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+    variant === 'danger' && 'bg-block-bar text-white hover:opacity-90 dark:text-[#1a0a0b]',
+    variant === 'danger-ghost' && 'text-block hover:bg-block-soft',
+    className,
+  )
+}
+
 export function Button({
   variant = 'secondary', size = 'md', loading, className, children, icon, ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant; size?: 'sm' | 'md'; loading?: boolean; icon?: ReactNode }) {
   return (
-    <button
-      type="button"
-      {...rest}
-      disabled={rest.disabled || loading}
-      aria-busy={loading || undefined}
-      className={cx(
-        'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] font-medium transition-colors',
-        'disabled:cursor-not-allowed disabled:opacity-55',
-        size === 'sm' ? 'h-8 px-2.5 text-[13px]' : 'h-9 px-3.5 text-sm',
-        variant === 'primary' && 'bg-accent text-accent-ink hover:bg-accent-hover',
-        variant === 'secondary' && 'border border-line-strong bg-surface text-ink hover:bg-surface-2',
-        variant === 'ghost' && 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-        variant === 'danger' && 'bg-block-bar text-white hover:opacity-90 dark:text-[#1a0a0b]',
-        variant === 'danger-ghost' && 'text-block hover:bg-block-soft',
-        className,
-      )}
-    >
+    <button type="button" {...rest} disabled={rest.disabled || loading} aria-busy={loading || undefined} className={btnClass(variant, size, className)}>
       {loading ? <Spinner /> : icon}
       {children}
     </button>
+  )
+}
+
+/** A link that looks like a button (navigation and downloads): one tab stop, valid HTML. */
+export function LinkButton({
+  variant = 'secondary', size = 'md', className, children, icon, ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { variant?: BtnVariant; size?: 'sm' | 'md'; icon?: ReactNode }) {
+  return (
+    <a {...rest} className={btnClass(variant, size, className)}>
+      {icon}
+      {children}
+    </a>
   )
 }
 

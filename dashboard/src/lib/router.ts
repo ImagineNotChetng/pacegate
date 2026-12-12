@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 // Tiny hash router: "#/users/7?tab=sessions". Hash routing keeps the relative asset
 // base valid under any path prefix and needs no server rewrite rules.
@@ -41,7 +41,13 @@ export function href(to: string) {
 
 /** Move focus to the main heading after navigation (screen readers + keyboard users). */
 export function useFocusOnRoute(path: string) {
+  const first = useRef(true)
   useEffect(() => {
+    // Leave focus alone on first load, so the skip link is the first tab stop.
+    if (first.current) {
+      first.current = false
+      return
+    }
     const h = document.querySelector<HTMLElement>('main h1')
     if (h) {
       h.setAttribute('tabindex', '-1')

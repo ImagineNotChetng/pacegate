@@ -5,7 +5,7 @@ import { useSession } from '../lib/session'
 import { dateOnly, dateTime } from '../lib/format'
 import type { Admin, ModelPrice, Settings } from '../lib/types'
 import { Icon } from '../components/icons'
-import { Button, ConfirmDialog, Field, Input, PageHeader, Panel, Select, Switch, Textarea, cx, useToast } from '../components/ui'
+import { Button, ConfirmDialog, Field, Input, PageHeader, Panel, Select, Switch, Textarea, cx, useToast, LinkButton } from '../components/ui'
 
 function tzList(): string[] {
   try {
@@ -359,8 +359,8 @@ function ExportSection() {
         <Field label="To" htmlFor="ex-t"><Input id="ex-t" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
-        <a href={apiUrl(`export/daily.csv${q}`)} download><Button icon={<Icon.download />}>Daily totals per developer</Button></a>
-        <a href={apiUrl(`export/requests.csv${q}`)} download><Button icon={<Icon.download />}>Every request</Button></a>
+        <LinkButton href={apiUrl(`export/daily.csv${q}`)} download icon={<Icon.download />}>Daily totals per developer</LinkButton>
+        <LinkButton href={apiUrl(`export/requests.csv${q}`)} download icon={<Icon.download />}>Every request</LinkButton>
       </div>
     </Panel>
   )

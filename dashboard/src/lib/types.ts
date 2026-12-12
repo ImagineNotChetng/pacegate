@@ -71,6 +71,7 @@ export interface BudgetState extends Budget {
   window_start: string
   resets_at: string
   label: string
+  effective_warn_pct?: number
 }
 
 export interface Team {

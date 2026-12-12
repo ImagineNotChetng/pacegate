@@ -10,8 +10,7 @@ import { ActivityRow, BudgetMeter, ModelChips } from '../components/domain'
 import { BudgetFormModal, PauseModal, UserFormModal, resumeUser } from '../components/forms'
 import { Icon } from '../components/icons'
 import {
-  Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Estimated, Panel, Segmented, Skeleton, SkeletonRows, StateBadge, Tag, Td, Th, useToast,
-} from '../components/ui'
+  Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Estimated, Panel, Segmented, Skeleton, SkeletonRows, StateBadge, Tag, Td, Th, useToast, LinkButton } from '../components/ui'
 
 const EXTRA_LABELS: Record<string, string> = {
   'claude_code.lines_of_code.count': 'Lines changed',
@@ -84,7 +83,7 @@ export function UserDetailPage({ id }: { id: number }) {
             ? <Button variant="primary" icon={<Icon.play />} onClick={() => resumeUser(user, toast)}>Resume</Button>
             : <Button icon={<Icon.pause />} onClick={() => setPausing(true)}>Pause</Button>}
           <Button icon={<Icon.edit />} onClick={() => setEditing(true)}>Edit</Button>
-          <a href={href(`/enroll?user=${user.id}`)}><Button icon={<Icon.enroll />}>Enroll a device</Button></a>
+          <LinkButton href={href(`/enroll?user=${user.id}`)} icon={<Icon.enroll />}>Enroll a device</LinkButton>
         </div>
       </div>
 
@@ -100,7 +99,7 @@ export function UserDetailPage({ id }: { id: number }) {
           <section aria-label="Usage summary" className="order-1 grid min-w-0 grid-cols-3 overflow-hidden rounded-panel border border-line bg-surface shadow-card xl:order-none">
             {(['day', 'week', 'month'] as const).map((p, i) => (
               <div key={p} className={`min-w-0 px-3 py-3.5 sm:px-5 sm:py-4 ${i ? 'border-l border-line' : ''}`}>
-                <div className="text-[13px] text-ink-2">{p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}</div>
+                <div className="truncate text-[13px] text-ink-2">{p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}<span className="hidden text-ink-3 sm:inline">, est.</span></div>
                 <div className="num mt-1 truncate font-display text-[19px] font-[650] tracking-[-0.01em] text-ink sm:text-[24px]">{usd(user.usage[p].usd)}</div>
                 <div className="num truncate text-[12px] text-ink-3 sm:text-[12.5px]">{tokens(user.usage[p].tokens)} tok<span className="hidden sm:inline">, {int(user.usage[p].requests)} req</span></div>
               </div>
@@ -151,7 +150,7 @@ export function UserDetailPage({ id }: { id: number }) {
             </p>
           </Panel>
 
-          <Panel title="This month by model" className="order-5 xl:order-none">
+          <Panel title="This month by model" description="Estimated USD" className="order-5 xl:order-none">
             <BarList metric="usd" empty="No requests this month." items={(user.by_model || []).map((m) => ({ key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req` }))} />
           </Panel>
 
@@ -260,7 +259,7 @@ function SessionsPanel({ userId }: { userId: number }) {
           <div className="relative hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[560px]">
               <thead className="border-y border-line bg-surface-2/50">
-                <tr><Th>Started</Th><Th>Duration</Th>{settings.collect_project && <Th>Project</Th>}<Th>Models</Th><Th align="right">Requests</Th><Th align="right">Estimated</Th></tr>
+                <tr><Th>Started</Th><Th>Duration</Th>{settings.collect_project && <Th>Project</Th>}<Th>Models</Th><Th align="right">Requests</Th><Th align="right">Est. USD</Th></tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {items.map((s) => {
@@ -311,7 +310,7 @@ function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: num
   const [busy, setBusy] = useState(false)
   const active = devices.filter((d) => !d.revoked_at)
   return (
-    <Panel title="Devices" description={`${active.length} enrolled`} actions={<a href={href(`/enroll?user=${userId}`)}><Button size="sm" icon={<Icon.plus />}>Enroll</Button></a>}>
+    <Panel title="Devices" description={`${active.length} enrolled`} actions={<LinkButton size="sm" href={href(`/enroll?user=${userId}`)} icon={<Icon.plus />}>Enroll</LinkButton>}>
       {devices.length === 0 ? <p className="text-[13px] text-ink-3">No device enrolled yet. Usage appears after enrollment.</p> : (
         <ul className="space-y-3">
           {devices.map((d) => {

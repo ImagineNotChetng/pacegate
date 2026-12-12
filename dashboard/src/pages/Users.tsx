@@ -7,7 +7,7 @@ import type { BudgetState, Team, User, UserState } from '../lib/types'
 import { BudgetMeter, ModelChips } from '../components/domain'
 import { BudgetFormModal, PauseModal, UserFormModal, resumeUser } from '../components/forms'
 import { Icon } from '../components/icons'
-import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Segmented, Select, SkeletonRows, StateBadge, Td, Th, useToast } from '../components/ui'
+import { Avatar, Button, EmptyState, ErrorState, Input, PageHeader, Panel, Segmented, Select, SkeletonRows, StateBadge, Td, Th, useToast, LinkButton } from '../components/ui'
 
 const rank: Record<UserState, number> = { block: 0, warn: 1, paused: 2, ok: 3 }
 
@@ -45,7 +45,7 @@ export function UsersPage() {
         description="Everyone whose Claude Code usage Pacegate meters. Sorted so blocked and near-limit developers come first."
         actions={
           <>
-            <a href={href('/enroll')}><Button>Enroll devices</Button></a>
+            <LinkButton href={href('/enroll')}>Enroll devices</LinkButton>
             <Button variant="primary" icon={<Icon.plus />} onClick={() => setEditing(null)}>Add developer</Button>
           </>
         }
@@ -94,7 +94,7 @@ export function UsersPage() {
                   <col className="w-[23%]" /><col className="w-[10%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[12%]" /><col className="w-[12%]" />
                 </colgroup>
                 <thead className="border-b border-line">
-                  <tr><Th>Developer</Th><Th align="right">Today</Th><Th>Tightest budget</Th><Th>Models</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr>
+                  <tr><Th>Developer</Th><Th align="right">Today, est.</Th><Th>Tightest budget</Th><Th>Models</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
                   {list.map((u) => {
@@ -149,7 +149,7 @@ export function UsersPage() {
                       </a>
                       <div className="text-right">
                         <div className="num text-[14px] font-medium text-ink">{usd(u.usage.day.usd)}</div>
-                        <div className="text-[11.5px] text-ink-3">today</div>
+                        <div className="text-[11.5px] text-ink-3">today, est.</div>
                       </div>
                     </div>
                     {w && <div className="mt-3"><BudgetMeter b={w} now={now} compact /></div>}

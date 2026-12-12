@@ -1,24 +1,18 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, ApiError } from '../lib/api'
-import { Button, Checkbox, Field, Input, Mark, Select } from '../components/ui'
+import { Button, Checkbox, Field, Input, Lockup, Select } from '../components/ui'
 
 function AuthFrame({ children, aside }: { children: ReactNode; aside: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="relative hidden overflow-hidden bg-side text-side-ink lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="flex items-center gap-2.5 text-side-strong">
-          <Mark size={30} onDark />
-          <span className="text-lg font-semibold tracking-[-0.01em]">Pacegate</span>
-        </div>
+        <Lockup tone="dark" height={32} />
         <GaugeArt />
         <div className="relative max-w-[42ch]">{aside}</div>
       </div>
       <div className="flex min-w-0 flex-col justify-center px-5 py-10 sm:px-10">
         <div className="mx-auto w-full max-w-[400px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-            <Mark size={30} />
-            <span className="text-lg font-semibold">Pacegate</span>
-          </div>
+          <Lockup className="mb-8 lg:hidden" height={32} />
           {children}
         </div>
       </div>

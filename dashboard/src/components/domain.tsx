@@ -36,7 +36,7 @@ export function BudgetMeter({ b, now = Date.now(), compact }: { b: BudgetState; 
         </span>
       </div>
       <div className="mt-1.5">
-        <PaceBar pct={b.pct} warnPct={b.warn_pct ?? settings.warn_pct} elapsed={elapsed} state={b.state} size={compact ? 'sm' : 'md'} label={label} />
+        <PaceBar pct={b.pct} warnPct={b.effective_warn_pct ?? b.warn_pct ?? settings.warn_pct} elapsed={elapsed} state={b.state} size={compact ? 'sm' : 'md'} label={label} />
       </div>
       {!compact && (
         <div className="num mt-1 flex justify-between text-[11.5px] text-ink-3">

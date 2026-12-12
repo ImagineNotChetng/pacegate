@@ -4,7 +4,7 @@ import { getThemePref, resolvedTheme, setThemePref, useSession } from '../lib/se
 import { useLiveConnection, useLiveStatus } from '../lib/live'
 import { api } from '../lib/api'
 import { Icon } from './icons'
-import { Button, Mark, cx, useToast } from './ui'
+import { Button, Lockup, cx, useToast } from './ui'
 import type { Settings } from '../lib/types'
 
 const NAV = [
@@ -38,7 +38,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
       {/* Mobile top bar + drawer */}
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-surface/90 px-4 backdrop-blur lg:hidden">
-        <a href="#/" className="flex items-center gap-2 font-semibold text-ink"><Mark size={24} /> Pacegate</a>
+        <a href="#/" aria-label="Pacegate overview"><Lockup height={26} /></a>
         <div className="flex items-center gap-2">
           <LiveDot compact />
           <button type="button" className="rounded-md p-2 text-ink-2 hover:bg-surface-2" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -58,6 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1} className="min-h-screen bg-bg mx-auto w-full max-w-[1240px] px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-10 lg:pt-9">
         <LicenseBanner />
         {children}
+        <p className="mt-12 border-t border-line pt-4 text-[12px] text-ink-3">All dollar amounts are estimated (Claude Code cost estimate), not your invoice.</p>
       </main>
     </div>
   )
@@ -69,10 +70,7 @@ function Sidebar({ path, onClose }: { path: string; onClose?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-side text-side-ink">
       <div className="flex items-center justify-between px-5 pb-6 pt-5">
-        <a href="#/" className="flex items-center gap-2.5 text-side-strong">
-          <Mark size={28} onDark />
-          <span className="text-[17px] font-semibold tracking-[-0.01em]">Pacegate</span>
-        </a>
+        <a href="#/" aria-label="Pacegate overview"><Lockup tone="dark" height={28} /></a>
         {onClose && (
           <button type="button" onClick={onClose} className="rounded-md p-1.5 text-side-ink hover:bg-white/10" aria-label="Close menu"><Icon.close /></button>
         )}

@@ -4,7 +4,7 @@ import { useApi } from '../lib/hooks'
 import { dateTime } from '../lib/format'
 import type { AuditEntry, Page } from '../lib/types'
 import { Icon } from '../components/icons'
-import { Button, EmptyState, ErrorState, PageHeader, Panel, SkeletonRows, Td, Th, cx } from '../components/ui'
+import { Button, EmptyState, ErrorState, PageHeader, Panel, SkeletonRows, Td, Th, cx, LinkButton } from '../components/ui'
 
 const ACTION_LABEL: Record<string, string> = {
   'user.create': 'Added developer', 'user.update': 'Edited developer', 'user.pause': 'Paused developer', 'user.resume': 'Resumed developer',
@@ -57,7 +57,7 @@ export function AuditPage() {
       <PageHeader
         title="Audit log"
         description="Every admin action and sign-in. Deleting a developer keeps only their name here."
-        actions={<a href={apiUrl('export/audit.csv')} download><Button icon={<Icon.download />}>Export CSV</Button></a>}
+        actions={<LinkButton href={apiUrl('export/audit.csv')} download icon={<Icon.download />}>Export CSV</LinkButton>}
       />
       {first.error && <div className="mb-4"><ErrorState error={first.error} onRetry={first.reload} /></div>}
       <Panel bodyClass="!p-0">
