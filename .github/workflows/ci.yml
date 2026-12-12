@@ -1,0 +1,100 @@
+name: CI
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run lint
+
+  test:
+    name: test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+
+  dashboard:
+    name: dashboard + package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Install dashboard dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: dashboard
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: dashboard
+      - name: Build
+        run: npx vite build
+        working-directory: dashboard
+      - name: Pack (dry run) and check the contents
+        run: |
+          npm pack --dry-run --json > pack.json
+          node -e '
+            const files = JSON.parse(require("fs").readFileSync("pack.json", "utf8"))[0].files.map((f) => f.path);
+            const must = ["bin/pacegate.js", "src/server/index.js", "src/cli/hook.js", "dashboard/dist/index.html", "LICENSE", "README.md"];
+            const missing = must.filter((m) => !files.includes(m));
+            if (!files.some((f) => /^dashboard\/dist\/assets\/.+\.js$/.test(f))) missing.push("dashboard/dist/assets/*.js");
+            const banned = files.filter((f) => /^(test|scripts|docker|docs|dashboard\/src|dashboard\/node_modules)\//.test(f) || /\.(db|tgz)$/.test(f));
+            console.log(files.length + " files");
+            if (missing.length || banned.length) { console.error({ missing, banned }); process.exit(1); }
+          '
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t pacegate:ci .
+      - name: Start container
+        run: |
+          docker run -d --name pg -p 8787:8787 -e ADMIN_PASSWORD=ci-password-123 pacegate:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8787/healthz && break; sleep 1; done
+      - name: Smoke test (health, dashboard, auth, non-root, healthcheck, label)
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/healthz)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/)" = 200
+          curl -fsS http://localhost:8787/ | grep -q '<div id="root">'
+          curl -fsS http://localhost:8787/ | grep -q '/assets/index-'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/users)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8787/api/users)" = 401
+          test "$(docker inspect -f '{{.Config.User}}' pg)" = node
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' pacegate:ci)" = https://github.com/farisbasha/pacegate
+          for i in $(seq 1 20); do [ "$(docker inspect -f '{{.State.Health.Status}}' pg)" = healthy ] && break; sleep 2; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' pg)" = healthy
+      - name: API smoke test (admin, enroll code, decide, usage, budget block, revoke)
+        run: node scripts/smoke-api.js http://localhost:8787 admin ci-password-123
+      - name: Logs
+        if: always()
+        run: docker logs pg || true

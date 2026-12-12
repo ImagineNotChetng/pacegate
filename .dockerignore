@@ -1,0 +1,7 @@
+.git
+node_modules
+dashboard/node_modules
+data
+test
+*.db*
+.github

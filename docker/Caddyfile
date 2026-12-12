@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy pacegate:8787 {
+		# keep the live feed (server-sent events) streaming
+		flush_interval -1
+	}
+}

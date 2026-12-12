@@ -1,0 +1,3 @@
+# npm uses this instead of .gitignore in this folder; dist/ must ship in the pacegate package
+node_modules/
+*.tsbuildinfo

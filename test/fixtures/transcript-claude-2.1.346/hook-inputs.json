@@ -1,0 +1,216 @@
+{
+ "_note": "Hook stdin captured from real Claude Code 2.1.346 for this session (isolated CLAUDE_CONFIG_DIR, local fake Messages API, 12 Dec 2026). Paths and text sanitized; otherwise verbatim.",
+ "PostCompact": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "hook_event_name": "PostCompact",
+   "trigger": "manual",
+   "compact_summary": "SECRET-PROMPT-TEXT-do-not-send"
+  }
+ ],
+ "PreCompact": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "hook_event_name": "PreCompact",
+   "trigger": "manual",
+   "custom_instructions": null
+  }
+ ],
+ "SessionEnd": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "3d283a2f-4324-48d9-aebb-0fce7d362a34",
+   "hook_event_name": "SessionEnd",
+   "reason": "other"
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "hook_event_name": "SessionEnd",
+   "reason": "other"
+  }
+ ],
+ "SessionStart": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "hook_event_name": "SessionStart",
+   "source": "startup"
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "hook_event_name": "SessionStart",
+   "source": "resume",
+   "seconds_since_last_response": 406,
+   "context_tokens": 9127,
+   "prompt_cache_likely_expired": true,
+   "estimated_cache_write_usd": 0.0342
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "hook_event_name": "SessionStart",
+   "source": "compact",
+   "model": "claude-sonnet-4-6"
+  }
+ ],
+ "Stop": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "27db50d5-a095-4755-b103-fd2146a50c47",
+   "permission_mode": "bypassPermissions",
+   "effort": {
+    "level": "high"
+   },
+   "model": "claude-sonnet-4-6",
+   "context_window": {
+    "context_window_size": 200000
+   },
+   "hook_event_name": "Stop",
+   "stop_hook_active": false,
+   "last_assistant_message": "SECRET-PROMPT-TEXT-do-not-send",
+   "background_tasks": [
+    {
+     "id": "a41b8445d4bb92ece",
+     "type": "subagent",
+     "status": "running",
+     "description": "sub job",
+     "agent_type": "general-purpose"
+    }
+   ],
+   "session_crons": []
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "3d283a2f-4324-48d9-aebb-0fce7d362a34",
+   "permission_mode": "bypassPermissions",
+   "effort": {
+    "level": "high"
+   },
+   "model": "claude-sonnet-4-6",
+   "context_window": {
+    "context_window_size": 200000
+   },
+   "hook_event_name": "Stop",
+   "stop_hook_active": false,
+   "last_assistant_message": "SECRET-PROMPT-TEXT-do-not-send",
+   "background_tasks": [],
+   "session_crons": []
+  }
+ ],
+ "SubagentStop": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "27db50d5-a095-4755-b103-fd2146a50c47",
+   "permission_mode": "bypassPermissions",
+   "agent_id": "a41b8445d4bb92ece",
+   "agent_type": "general-purpose",
+   "effort": {
+    "level": "high"
+   },
+   "model": "claude-sonnet-4-6",
+   "context_window": {
+    "context_window_size": 200000
+   },
+   "hook_event_name": "SubagentStop",
+   "stop_hook_active": false,
+   "agent_transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf/subagents/agent-a41b8445d4bb92ece.jsonl",
+   "last_assistant_message": "SECRET-PROMPT-TEXT-do-not-send",
+   "background_tasks": [
+    {
+     "id": "a41b8445d4bb92ece",
+     "type": "subagent",
+     "status": "running",
+     "description": "sub job",
+     "agent_type": "general-purpose"
+    }
+   ],
+   "session_crons": []
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "permission_mode": "bypassPermissions",
+   "agent_id": "a49a98953312a90e4",
+   "agent_type": "",
+   "effort": {
+    "level": "high"
+   },
+   "model": "claude-sonnet-4-6",
+   "context_window": {
+    "context_window_size": 200000
+   },
+   "hook_event_name": "SubagentStop",
+   "stop_hook_active": false,
+   "agent_transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf/subagents/agent-a49a98953312a90e4.jsonl",
+   "last_assistant_message": "SECRET-PROMPT-TEXT-do-not-send",
+   "background_tasks": [],
+   "session_crons": []
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "367467ca-d8c7-4454-aeee-17a9bf827892",
+   "permission_mode": "bypassPermissions",
+   "agent_id": "a2d044598abe0026c",
+   "agent_type": "",
+   "effort": {
+    "level": "high"
+   },
+   "model": "claude-sonnet-4-6",
+   "context_window": {
+    "context_window_size": 200000
+   },
+   "hook_event_name": "SubagentStop",
+   "stop_hook_active": false,
+   "agent_transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf/subagents/agent-a2d044598abe0026c.jsonl",
+   "last_assistant_message": "SECRET-PROMPT-TEXT-do-not-send",
+   "background_tasks": [],
+   "session_crons": []
+  }
+ ],
+ "UserPromptSubmit": [
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "27db50d5-a095-4755-b103-fd2146a50c47",
+   "permission_mode": "bypassPermissions",
+   "hook_event_name": "UserPromptSubmit",
+   "prompt": "SECRET-PROMPT-TEXT-do-not-send"
+  },
+  {
+   "session_id": "e387c693-07f9-4f3b-afd0-c828043223cf",
+   "transcript_path": "<projects>/-home-dev-acme-repo/e387c693-07f9-4f3b-afd0-c828043223cf.jsonl",
+   "cwd": "/home/dev/acme-repo",
+   "prompt_id": "3d283a2f-4324-48d9-aebb-0fce7d362a34",
+   "permission_mode": "bypassPermissions",
+   "hook_event_name": "UserPromptSubmit",
+   "prompt": "SECRET-PROMPT-TEXT-do-not-send"
+  }
+ ]
+}

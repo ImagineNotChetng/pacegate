@@ -1,10 +1,10 @@
 node_modules/
 data/
-docs/
 *.db
 *.db-wal
 *.db-shm
-debug.log
 .DS_Store
-tests/assumptions/logs/
-tests/assumptions/backups/
+dashboard/node_modules/
+dashboard/dist/
+*.tgz
+coverage/

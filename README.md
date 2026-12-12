@@ -1,567 +1,252 @@
 <p align="center">
-  <h1 align="center">claude-code-limiter</h1>
-  <p align="center">
-    Share one Claude Code subscription across your team — with enforced per-user quotas, credit budgets, and a kill switch.
-  </p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/pacegate-lockup-dark.svg">
+    <img alt="Pacegate" src=".github/assets/pacegate-lockup-light.svg" width="300">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@howincodes/claude-code-limiter"><img src="https://img.shields.io/npm/v/@howincodes/claude-code-limiter?color=blue&label=npm" alt="npm version"></a>
-  <a href="https://github.com/howincodes/claude-code-limiter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
-  <a href="https://ghcr.io/howincodes/claude-code-limiter"><img src="https://img.shields.io/badge/docker-ghcr.io-blue?logo=docker" alt="Docker"></a>
+  <b>Per-developer budgets, model rules and a live usage dashboard for Claude Code teams.</b><br>
+  Self-hosted. One container. No proxy, no SSO, nothing in the request path.
 </p>
 
 <p align="center">
-  <b>One subscription. Multiple users. Fair usage for everyone.</b>
+  <a href="https://www.npmjs.com/package/pacegate"><img src="https://img.shields.io/npm/v/pacegate?color=4F5BEF&label=npm" alt="npm version"></a>
+  <a href="https://github.com/farisbasha/pacegate/actions/workflows/ci.yml"><img src="https://github.com/farisbasha/pacegate/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/farisbasha/pacegate/pkgs/container/pacegate"><img src="https://img.shields.io/badge/docker-ghcr.io%2Ffarisbasha%2Fpacegate-4F5BEF?logo=docker&logoColor=white" alt="Docker image"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4F5BEF" alt="MIT license"></a>
 </p>
-
-> **Early Beta** — This project is actively under development. Things may break, APIs may change. If you run into issues, please [open an issue](https://github.com/howincodes/claude-code-limiter/issues) — we're building this in the open and would love to fix it together.
 
 <p align="center">
-  <img src=".github/dashboard-demo.png" alt="Dashboard — real-time usage monitoring with live feed" width="700">
-</p>
-<p align="center">
-  <img src=".github/block-message.png" alt="What users see when rate limited" width="500">
+  <img src=".github/assets/pacegate-hero.png" alt="Pacegate: budgets and a live dashboard for your team's Claude Code usage" width="820">
 </p>
 
----
+Pacegate gives an engineering lead one place to see what each developer's Claude Code usage costs, set daily, weekly or monthly budgets per developer and team, restrict models, and pause someone with a message. It works through Claude Code's own hooks and managed settings. Developers see their own usage and limits at any time.
 
-## :fire: The Problem
+Pacegate was called **claude-code-limiter** until version 1.x. Version 2.0 is a rename and a full rebuild. See [Migrating from claude-code-limiter 1.x](#migrating-from-claude-code-limiter-1x).
 
-You're paying **$100/month** for Claude Code Max. Three developers on your team share it. Maybe an intern too.
+## Who it's for
 
-Then someone discovers Opus and sends 50 prompts in an hour. Now the entire subscription is rate-limited for the rest of the day. Everyone else gets nothing.
+Teams where **every developer is individually licensed**:
 
-Claude Code has **zero built-in usage controls**. No per-user limits. No quotas. No visibility into who's using what. You're flying blind, and you're paying the bill.
+- each developer has their own Claude **Team or Enterprise seat**, or
+- developers use a **company-owned credential** under the company's commercial agreement: a company API key or Claude Console workspace, **Amazon Bedrock** or **Google Vertex AI**.
 
-## :bulb: The Solution
+Mixed fleets are fine. One server covers seat users and API or cloud users together.
 
-**claude-code-limiter** gives you a complete usage control layer for shared Claude Code subscriptions:
+> [!WARNING]
+> **Pacegate is not a way to share one account.** Anthropic's Consumer Terms say: *"You may not share your Account login information, Anthropic API key, or Account credentials with anyone else. You also may not make your Account available to anyone else."* Team plan seats are assigned to one named person ([Claude Help Center](https://support.claude.com/en/articles/12004354)). Pacegate has no feature for sharing or pooling an account or a seat. First-run setup asks the admin to confirm that every enrolled developer has their own seat or a company credential. Version 1.x was marketed for sharing a subscription. That was wrong, and 2.0 removes it.
+>
+> Sources: [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 2), [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). This is not legal advice. If you are unsure whether your setup is allowed, ask Anthropic sales or your own counsel.
 
-- **Per-user quotas** — each person gets their own daily/weekly/monthly limits
-- **Credit budgets** — one budget across all models; users decide how to spend it
-- **Real-time dashboard** — see who's using what, right now
-- **Kill switch** — instantly revoke access and force logout, remotely
+## Features
 
-It works by installing a system-level hook on each user's machine that checks limits on every prompt. The hook talks to a lightweight server you self-host. Users can't bypass it without the machine's root password.
+| Feature | What you get |
+|---|---|
+| **Budgets** | Per developer, per team (each member or pooled) and organization-wide. Estimated USD or tokens, per day, week (ISO, Monday) or month, in your organization's timezone. Warning threshold (default 80%) and hard or soft limits. |
+| **Enforcement** | A hook checks each prompt before it runs: allow, warn (a one-line notice) or block with a clear reason. Once a hard budget is reached or the developer is paused, tool calls in the current turn are denied too. |
+| **Model rules** | Allow-lists per developer or team, such as `sonnet` and `haiku`. Disallowed `/model` switches are refused (Claude Code 2.1.251 or later). |
+| **Pause** | Pause a developer with a message ("Back on Monday"). It takes effect within seconds. Pacegate never logs anyone out and never touches credentials. |
+| **Live dashboard** | Spend today, this week and this month; burn rate; who is near a limit; per-model breakdown; sessions; live activity feed. Light and dark, works on mobile. |
+| **Developer transparency** | `pacegate status` shows each developer their own usage, budgets, model rules and what is collected. A notice appears at the start of their first session. Optional status line segment. |
+| **Alerts** | Slack-compatible or JSON webhooks on warn, block, pause and runaway sessions (a session spending more than $X in N minutes). |
+| **Admin basics** | Several admin accounts, audit log, CSV export, retention setting, erase a developer and all their data, Prometheus `/metrics`, `/healthz`. |
+| **Small footprint** | One npm package, zero runtime dependencies, SQLite built into Node.js (`node:sqlite`). Docker image runs as a non-root user. |
 
-```
-┌───────────────────────────────────────────────────────┐
-│              Your Server (Docker / Cloud)             │
-│  ┌────────-─┐  ┌──────────┐  ┌─────────────────────┐  │
-│  │ REST API │  │  SQLite  │  │    Web Dashboard    │  │
-│  └────┬─────┘  └────┬─────┘  └──────────┬──────────┘  │
-│       └─────────────┴───────────────────┘             │
-└────────────┬─────────────┬──────────────┬─────────────┘
-             │             │              │
-        ┌────┘       ┌─────┘       ┌──────┘
-        ▼            ▼             ▼
-   ┌──────────┐ ┌─────────┐ ┌────────────┐
-   │  Dev A's │ │  Dev B's│ │  Your      │
-   │  MacBook │ │  Laptop │ │  Browser   │
-   │          │ │         │ │ (Dashboard)│
-   │ hook.js  │ │ hook.js │ └────────────┘
-   │    ↕     │ │    ↕    │
-   │  local   │ │  local  │
-   │  cache   │ │  cache  │
-   └──────────┘ └─────────┘ 
-```
-
-Hooks check local cache first (zero latency), sync with the server in the background, and fail-closed if anything is missing. Deleting local files doesn't reset counts — the server is the source of truth.
-
----
-
-## :rocket: Quick Start
-
-### 1. Deploy the server
-
-The server must be reachable from every user's machine. Deploy it anywhere with a public URL.
-
-**Option A: Docker on a VPS**
-```bash
-docker run -d \
-  --name claude-limiter \
-  -p 3000:3000 \
-  -v claude-limiter-data:/data \
-  -e ADMIN_PASSWORD=your-secure-password \
-  ghcr.io/howincodes/claude-code-limiter:latest
-```
-
-**Option B: Docker Compose with auto-HTTPS**
-```bash
-cd packages/server
-DOMAIN=limiter.yourdomain.com ADMIN_PASSWORD=secret docker compose up -d
-```
-Caddy handles SSL certificates automatically.
-
-**Option C: Office/home network**
-```bash
-# Run on any machine on your network
-ADMIN_PASSWORD=secret npx @howincodes/claude-code-limiter-server
-# Server is at http://192.168.x.x:3000 — reachable by all machines on the same network
-```
-
-> **Important:** Every user's machine needs to reach the server URL. `localhost` only works on your own machine. Use a public URL, VPS IP, or local network IP.
-
-### 2. Add users in the dashboard
-
-Open your server URL (e.g. `https://limiter.yourdomain.com/dashboard`) and log in with your admin password.
-
-Click **Add User** → set their name, limits, and credit budget → copy the install code.
-
-### 3. Install on each user's machine
-
-```bash
-sudo npx @howincodes/claude-code-limiter setup \
-  --code CLM-alice-a8f3e2 \
-  --server https://limiter.yourdomain.com
-```
-
-Restart Claude Code. That's it. The user is now rate-limited.
-
----
-
-## :no_entry: What Users See When Blocked
-
-When a user hits their limit, the next prompt is blocked with a clear message:
-
-```
-Daily sonnet limit reached for Alice.
-Used 20/20 prompts today.
-
-All usage today:
-  haiku:  12/40  (28 left)
-  opus:    5/5   (0 left)
-  sonnet: 20/20  (0 left)
-
-Credit balance: 0/100
-
-Options:
-  Switch to another model (if quota remains)
-  Try again later
-```
-
-When an admin kills access remotely:
-
-```
-Your Claude Code access has been revoked by the admin.
-Contact your admin to restore access.
-```
-
-When a model is outside its allowed time window:
-
-```
-Opus is only available 9:00 AM - 6:00 PM (America/New_York).
-Current time: 8:15 PM. Try sonnet or haiku instead.
-```
-
----
-
-## :sparkles: Features
-
-### Limit Types
-
-| Type | Example | Description |
-|------|---------|-------------|
-| **Per-model caps** | `opus: 5/day, sonnet: 20/day` | Hard limit per model per time window |
-| **Credit budgets** | `100 credits/day` | One budget across all models — opus costs 10, sonnet costs 3, haiku costs 1 |
-| **Time-of-day rules** | `opus: 9am–6pm only` | Restrict expensive models to business hours |
-
-### Window Types
-
-| Window | Behavior |
-|--------|----------|
-| `daily` | Resets at midnight local time |
-| `weekly` | Resets Monday midnight |
-| `monthly` | Resets 1st of month |
-| `sliding_24h` | Rolling 24-hour window — no midnight gaming |
-
-### Credit Weights (configurable)
-
-| Model | Default Cost |
-|-------|-------------|
-| Opus | 10 credits |
-| Sonnet | 3 credits |
-| Haiku | 1 credit |
-
-With a **100 credit/day** budget, a user can do: **10 Opus** prompts, **or 33 Sonnet**, **or 100 Haiku**, or any mix.
-
-### Admin Controls
-
-- :bar_chart: **Real-time dashboard** — live usage bars, per-user breakdowns, event feed via WebSocket
-- :zap: **Kill switch** — instantly revoke access + force `claude auth logout` on the user's machine
-- :pause_button: **Pause/resume** — temporarily suspend a user without revoking
-- :gear: **Live config push** — change limits on the server; users pick them up on next prompt (no reinstall)
-
----
-
-## :bar_chart: Dashboard
-
-> **Screenshot placeholder:** The dashboard shows an overview page with all users listed in cards. Each card has the user's name, a colored status badge (active/paused/killed), per-model usage progress bars, credit balance, and last active timestamp. A live event feed on the right shows recent prompts in real time via WebSocket. The user detail page shows monthly trend charts, active limit rules, time-of-day schedules, and machine info (hostname, platform).
-
-<!-- TODO: Replace with actual screenshot -->
-<!-- ![Dashboard Screenshot](docs/images/dashboard.png) -->
-
----
-
-## :gear: How It Works
-
-Every Claude Code prompt passes through four hook events:
-
-```
-User types a prompt
-        │
-        ▼
-┌─ SessionStart ───────────────────────────────────┐
-│  Captures active model (opus/sonnet/haiku)       │
-│  Syncs config + limits from server               │
-└──────────────────────────────────────────────────┘
-        │
-        ▼
-┌─ UserPromptSubmit (THE GATE) ────────────────────┐
-│  Calls server /check → "Is this prompt allowed?" │
-│  Server checks: status → time rules →            │
-│    per-model caps → credit budget                │
-│  If denied → blocks with usage summary           │
-│  If server down → falls back to local cache      │
-└──────────────────────────────────────────────────┘
-        │ (allowed)
-        ▼
-   Claude does its work
-   (tool calls pass through PreToolUse
-    for kill/pause enforcement only)
-        │
-        ▼
-┌─ Stop ──────────────────────────────────────────┐
-│  Increments usage counter (local + server)      │
-│  One count per completed turn                   │
-└─────────────────────────────────────────────────┘
-```
-
-**Key design decisions:**
-- We count **turns** (user prompts), not individual tool calls
-- The hook has **zero npm dependencies** — uses only Node.js built-ins
-- Local-first: checks are instant, server syncs happen in the background
-- **Fail-closed**: if all limiter files are deleted, access is denied (not allowed)
-
----
-
-## :lock: Security
-
-8 layers of protection. The only way to bypass this is with the machine's root/admin password — and if someone has that, they already have access to the subscription credentials anyway.
-
-| # | Layer | What It Prevents |
-|---|-------|-----------------|
-| 1 | **Managed settings** | `managed-settings.json` in system directory — can't be overridden by user or project config |
-| 2 | **allowManagedHooksOnly** | Users cannot define their own hooks to bypass the limiter |
-| 3 | **OS file permissions** | Hook, config, and server files are root-owned — users can read but not modify |
-| 4 | **Watchdog daemon** | Runs every 5 min, SHA-256 integrity check, auto-restores tampered files from root-only backup |
-| 5 | **Server-side tracking** | Deleting local usage files doesn't reset counts — the server is the source of truth |
-| 6 | **Kill switch** | Instant remote lockout + forces `claude auth logout` |
-| 7 | **Per-user auth tokens** | Each user has a unique token stored in a root-owned file — prevents impersonation |
-| 8 | **Fail-closed** | Missing config = denied, not allowed. Watchdog restores files within 5 minutes |
-
-### File Locations
-
-```
-macOS:   /Library/Application Support/ClaudeCode/
-Linux:   /etc/claude-code/
-Windows: C:\Program Files\ClaudeCode\
-
-<base>/
-├── managed-settings.json       ← hooks + allowManagedHooksOnly
-├── .backup/                    ← root-only, watchdog restore source
-│   ├── managed-settings.json
-│   ├── hook.js
-│   ├── config.json
-│   └── checksums.json          ← SHA-256 hashes of all protected files
-└── limiter/
-    ├── hook.js                 ← the rate limiter (zero npm deps)
-    ├── config.json             ← cached limits + credit weights
-    ├── server.json             ← server URL + auth token
-    ├── cache.json              ← last server response (offline fallback)
-    ├── session-model.txt       ← current model
-    └── usage/
-        └── YYYY-MM-DD.json    ← local counters
-```
-
----
-
-## :whale: Self-Hosting
-
-### Docker (recommended)
-
-```bash
-docker run -d \
-  --name claude-limiter \
-  -p 3000:3000 \
-  -v claude-limiter-data:/data \
-  -e ADMIN_PASSWORD=your-secure-password \
-  ghcr.io/howincodes/claude-code-limiter:latest
-```
-
-### Docker Compose with HTTPS
-
-```yaml
-# docker-compose.yml
-version: "3.8"
-services:
-  limiter:
-    image: ghcr.io/howincodes/claude-code-limiter:latest
-    environment:
-      - ADMIN_PASSWORD=your-secure-password
-    volumes:
-      - limiter-data:/data
-
-  caddy:
-    image: caddy:2-alpine
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
-      - caddy-data:/data
-    depends_on:
-      - limiter
-
-volumes:
-  limiter-data:
-  caddy-data:
-```
-
-```
-# Caddyfile
-limiter.yourdomain.com {
-    reverse_proxy limiter:3000
-}
-```
-
-### One-Click Cloud Deploy
-
-| Platform | Deploy |
-|----------|--------|
-| Railway  | [![Deploy on Railway](https://railway.app/button.svg)](https://railway.app/template/YOUR_TEMPLATE_ID) |
-| Render   | [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/howincodes/claude-code-limiter) |
-| Fly.io   | `fly launch --image ghcr.io/howincodes/claude-code-limiter:latest` |
-
-### LAN Mode (no domain needed)
-
-Run Docker on any machine on your home network. Point users to `http://192.168.1.x:3000`. No HTTPS needed for local networks. The hook's 3-second timeout gracefully handles Wi-Fi blips by falling back to local cache.
-
----
-
-## :wrench: Configuration
-
-### Limit Rules
-
-Limits are configured per-user via the dashboard. Rules stack — the most restrictive one wins.
-
-**Per-model cap:**
-```json
-{ "type": "per_model", "model": "opus", "window": "sliding_24h", "value": 5 }
-```
-
-**Credit budget:**
-```json
-{ "type": "credits", "window": "daily", "value": 100 }
-```
-
-**Time-of-day restriction:**
-```json
-{
-  "type": "time_of_day",
-  "model": "opus",
-  "schedule_start": "09:00",
-  "schedule_end": "18:00",
-  "schedule_tz": "America/New_York"
-}
-```
-
-### Credit Weights
-
-Configured per-team on the server. Defaults:
-
-```json
-{ "opus": 10, "sonnet": 3, "haiku": 1 }
-```
-
-Change these in **Dashboard → Settings** to match your usage priorities.
-
-### Evaluation Order
-
-All rules are checked on every prompt. First "deny" wins:
-
-```
-1. Is user killed or paused?        → BLOCK
-2. Is model in allowed time window?  → if no, BLOCK
-3. Is per-model cap exceeded?        → if yes, BLOCK
-4. Is credit budget exceeded?        → if yes, BLOCK
-5. ALLOW
-```
-
----
-
-## :computer: CLI Reference
-
-### Setup (run on each user's machine)
-
-```bash
-sudo npx @howincodes/claude-code-limiter setup --code <INSTALL_CODE> --server <SERVER_URL>
-```
-
-Installs the hook, managed settings, watchdog daemon, and registers with the server. Requires `sudo` because files are written to system-protected directories.
-
-### Check Status
-
-```bash
-npx @howincodes/claude-code-limiter status
-```
-
-```
-╔══════════════════════════════════════════════╗
-║     claude-code-limiter — Status             ║
-╚══════════════════════════════════════════════╝
-
-  User:          Alice
-  Date:          2026-03-24
-  Active model:  sonnet
-  Server:        https://your-server:3000
-
-  ┌────────────┬───────┬───────┬──────────────────────┬──────────┐
-  │ Model      │ Used  │ Limit │ Progress             │ Left     │
-  ├────────────┼───────┼───────┼──────────────────────┼──────────┤
-  │ opus       │   3   │   5   │ ██████████░░░░░░░░   │    2     │
-  │ sonnet     │  12   │  20   │ ██████████░░░░░░░░   │    8     │
-  │ haiku      │   0   │   ∞   │   ∞ unlimited        │    ∞     │
-  └────────────┴───────┴───────┴──────────────────────┴──────────┘
-
-  Credits: 61/100 remaining
-```
-
-### Force Sync
-
-```bash
-sudo npx @howincodes/claude-code-limiter sync
-```
-
-Pulls the latest config and limits from the server immediately.
-
-### Uninstall
-
-```bash
-sudo npx @howincodes/claude-code-limiter uninstall
-```
-
-Removes the hook, managed settings, watchdog daemon, and all local data. Requires `sudo`.
-
----
-
-## :question: FAQ
-
-### Can a user bypass this?
-
-Not without the machine's root/admin password. The hook runs from a system-protected directory with root-owned files. `allowManagedHooksOnly` prevents users from adding their own hooks. The watchdog daemon restores any tampered files every 5 minutes. Even if they delete everything, the hook fails closed (denies access, doesn't allow it).
-
-### What if a user deletes the local usage files?
-
-Nothing happens. Usage is tracked server-side. Deleting local files just means the hook falls back to server-side counts on the next check. The watchdog also restores config files from a root-only backup.
-
-### Does this affect Claude.ai (the web app)?
-
-No. This only controls **Claude Code** (the CLI/terminal tool). Claude.ai in the browser is completely unaffected.
-
-### What happens if the server goes down?
-
-The hook falls back to locally cached limits and usage data. Limits are still enforced. When the server comes back, everything syncs up. If there's no cache at all (fresh install, server never reached), the hook denies access (fail-closed).
-
-### Does this count tool calls or prompts?
-
-**Prompts (turns).** A single prompt might trigger 10+ tool calls (reading files, writing code, running commands). We count the turn, not each tool call. This means one user prompt = one unit of quota, regardless of how much work Claude does.
-
-### What about auto-continue? Does that count as multiple turns?
-
-Yes. If Claude hits an output limit and auto-continues, each continuation fires a `Stop` event and counts as a separate turn. This is intentional — each turn consumes real model capacity against your subscription. Admins should set limits with this in mind.
-
-### Can I use this for a team at work?
-
-Absolutely. It works for any group sharing a single Claude Code subscription — families, small teams, studios. Each deployment supports one admin and multiple users.
-
----
-
-## :building_construction: Project Structure
-
-```
-claude-code-limiter/
-├── package.json
-├── bin/
-│   ├── cli.js                  ← npx @howincodes/claude-code-limiter (client CLI)
-│   └── server.js               ← npx @howincodes/claude-code-limiter serve
-├── src/
-│   ├── hook.js                 ← standalone hook (zero npm deps)
-│   ├── installer.js            ← setup, uninstall, sync
-│   ├── server/
-│   │   ├── index.js            ← Express app
-│   │   ├── db.js               ← SQLite schema + migrations
-│   │   ├── routes/
-│   │   │   ├── hook-api.js     ← /api/v1/* (hook communication)
-│   │   │   └── admin-api.js    ← /api/admin/* (dashboard backend)
-│   │   ├── services/
-│   │   │   ├── limiter.js      ← limit evaluation engine
-│   │   │   ├── usage.js        ← tracking + aggregation
-│   │   │   └── auth.js         ← JWT (admin) + token (hook) auth
-│   │   └── ws.js               ← WebSocket live updates
-│   └── dashboard/
-│       ├── index.html
-│       ├── css/style.css
-│       └── js/app.js
-├── docker/
-│   ├── Dockerfile
-│   └── docker-compose.yml
-└── tests/
-    ├── hook.test.js
-    ├── limiter.test.js
-    └── api.test.js
-```
-
-**Two logical components, one npm package:**
-- **Hook** (`src/hook.js`) — zero npm dependencies, uses only Node.js built-ins. Gets copied to the system directory during setup.
-- **Server** — Express.js, better-sqlite3, ws. Serves the REST API, dashboard, and WebSocket feed on a single port.
-
----
-
-## :handshake: Contributing
-
-PRs welcome! This project is open source under the MIT license.
-
-```bash
-# Clone and install
-git clone https://github.com/howincodes/claude-code-limiter.git
-cd claude-code-limiter
-npm install
-
-# Start the server in development
-npm start
-
-# Run tests
-npm test
-```
-
-**Key guidelines:**
-- `src/hook.js` must remain **zero npm dependencies** — Node.js built-ins only
-- The server uses Express + better-sqlite3 — keep it simple
-- Dashboard is vanilla HTML/CSS/JS — no build step, no framework
-
-See [CONTRIBUTING.md](https://github.com/howincodes/claude-code-limiter/blob/main/CONTRIBUTING.md) for details.
-
----
-
-## :page_facing_up: License
-
-[MIT](LICENSE) — Basha, 2026
-
----
+## Screenshots
 
 <p align="center">
-  <b>Stop sharing blindly. Start sharing fairly.</b><br>
-  <a href="https://github.com/howincodes/claude-code-limiter">GitHub</a> · <a href="https://github.com/howincodes/claude-code-limiter/issues">Issues</a> · <a href="https://github.com/howincodes/claude-code-limiter/discussions">Discussions</a>
+  <img src="docs/images/overview-light.png" alt="Overview page: estimated spend today, this week and this month, burn rate, developers near a limit and the live feed" width="820">
 </p>
+<p align="center">
+  <img src="docs/images/developers-dark.png" alt="Developers page in dark mode: usage bars, budget state and model rules per developer" width="820">
+</p>
+<p align="center">
+  <img src="docs/images/developer-terminal-block.png" alt="What a developer sees in Claude Code when a daily budget is reached" width="680">
+</p>
+
+## Quick start (about 5 minutes)
+
+You need: a host the developer machines can reach (HTTPS for anything beyond a local test), and Node.js 22.5 or later on each developer machine.
+
+**1. Start the server**
+
+```sh
+docker run -d --name pacegate --restart unless-stopped \
+  -p 8787:8787 -v pacegate-data:/data \
+  -e ADMIN_PASSWORD='choose-a-long-password' \
+  ghcr.io/farisbasha/pacegate:2
+```
+
+Or with Docker Compose (add `--profile https` and `DOMAIN=...` for automatic HTTPS with Caddy, see [docs/install.md](docs/install.md#docker-compose-with-https-caddy)):
+
+```sh
+git clone https://github.com/farisbasha/pacegate.git && cd pacegate
+ADMIN_PASSWORD='choose-a-long-password' docker compose -f docker/compose.yml up -d
+```
+
+Or with Node.js 22.5+: `ADMIN_PASSWORD='choose-a-long-password' npx pacegate@2 server --port 8787 --data ./pacegate-data`
+
+`ADMIN_PASSWORD` (at least 10 characters) creates the admin account `admin` on first start. Without it, the server prints a one-time setup token in its log and you create the admin at `/setup`. For HTTPS with Caddy, Docker Compose, and running behind your own proxy, see [docs/install.md](docs/install.md).
+
+**2. Set up in the dashboard**
+
+Open `http://<host>:8787`, sign in, and in **Settings** set your organization name and timezone, and confirm that every developer you enroll has their own seat or a company credential. Add developers under **Developers**, and set limits under **Budgets**.
+
+**3. Enroll each developer machine**
+
+In **Enroll devices**, generate a code for a developer. Codes are single use and expire after 24 hours. Then run the command it shows on that developer's machine, with admin rights:
+
+```sh
+# macOS / Linux
+sudo npx -y pacegate@2 enroll https://pacegate.example.com PG-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XX
+
+# Windows: in an Administrator terminal
+npx -y pacegate@2 enroll https://pacegate.example.com PG-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XX
+```
+
+Enrollment prints exactly what it changes and asks for confirmation (`--yes` skips the prompt for scripted rollouts). Claude Code picks up the hooks at its next start. For Jamf, Intune and other MDM tools, see [docs/install.md](docs/install.md#rolling-out-with-mdm).
+
+**4. Check it**
+
+On the developer machine, as the developer (not with sudo):
+
+```sh
+pacegate status    # your usage, budgets, model rules and what is collected
+pacegate doctor    # diagnose the install; any FAIL line comes with a fix
+```
+
+On macOS and Linux, enrollment puts a `pacegate` command in `/usr/local/bin`. On Windows, use `npx -y pacegate@2 status`.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/pacegate-how-it-works-dark.svg">
+  <img alt="How Pacegate works: Claude Code talks to the model provider directly. On the developer machine, the pacegate hook asks the Pacegate server before each prompt (allow, warn or block) and reports token counts after each turn. Admins set budgets and watch usage in the browser." src=".github/assets/pacegate-how-it-works-light.svg">
+</picture>
+
+- **Hooks only.** `pacegate enroll` adds hook entries to Claude Code's managed settings file and nothing else. It adds a `statusLine` only with `--statusline`. It writes no `env` values and does not touch telemetry or OpenTelemetry settings.
+- **Before each prompt**, the `UserPromptSubmit` hook asks the server for a decision: allow, warn or block. The server call is capped at 1.5 seconds, including connect. The `PreToolUse` hook usually answers from a 20-second local cache, so tool calls are not slowed down.
+- **After each turn**, the `Stop`, `SubagentStop`, `PreCompact` and `SessionEnd` hooks start a background process. It reads the new lines of the local session transcript, takes the token counts and model of each Claude reply (including subagents and `/compact` summaries), and sends them to the server. The hook itself prints nothing and returns at once. If the server is unreachable, reports wait in a local queue and are sent later.
+- **Costs are estimates**, calculated on the server from token counts and a built-in table of Anthropic list prices (checked 12 Dec 2026). You can set custom per-model prices. A model missing from the table is priced at the highest known rate, so it never looks free. Every dollar figure is labelled "estimated".
+- **Nothing in the request path.** Claude Code talks to Anthropic, Bedrock or Vertex directly. Pacegate never sees, stores or forwards prompts, responses, API keys or login tokens, and never runs `claude auth logout`.
+- **No prompt content.** Collected: model, token counts, message, request and session ids, timestamps, and device details (hostname, OS user, versions). The project folder name is collected only if you turn it on. Prompt text, code, file contents and file paths are never sent.
+
+Details: [docs/configuration.md](docs/configuration.md) and [docs/privacy.md](docs/privacy.md).
+
+## Developer transparency
+
+Pacegate is meant to be visible to the people it measures.
+
+- Enrollment prints what is installed and what is collected, and asks for confirmation.
+- At the start of a developer's first session, Claude Code shows the organization's monitoring notice (you can edit it in **Settings**). It is shown again whenever the text changes.
+- `pacegate status` shows the developer their own usage for today, this week and this month, every budget that applies with its reset time, their model rules, what happens when the server is down, and the notice.
+- Warnings and blocks say which budget, how much is used, and when it resets.
+- The optional status line shows `$3.20 / $10.00 today · 68% week (est.)`, after any status line the developer already had.
+
+We recommend telling developers before you enroll their machines. [docs/privacy.md](docs/privacy.md) has notice text you can adapt.
+
+## Privacy and data
+
+| Collected | Not collected |
+|---|---|
+| Per Claude reply: model, input, output and cache token counts, web search count, message, request and session ids, timestamp | Prompt text, responses, code, file contents, file paths, tool inputs |
+| Per device: hostname, platform, OS user name, Claude Code and Pacegate versions, enrollment and last-seen times | Claude login tokens, API keys, cloud credentials |
+| Developer name and optional email (entered by an admin) | Anything from developers' own `settings.json` |
+| Project folder name, **only if** you turn on "collect project" | |
+
+- **Retention:** usage, sessions and activity older than `retention_days` (default 90, from 7 to 3650) are deleted automatically. The audit log is kept for the longer of the retention period and 365 days.
+- **Deletion:** deleting a developer in the dashboard erases them and all their usage, sessions, devices and activity immediately. The audit log keeps a "developer deleted" entry with the name.
+- **Self-hosted:** data stays in one SQLite file on your server. Pacegate sends nothing to its authors or anyone else. The only outbound calls are the webhooks you configure.
+
+Full inventory, a template notice for employees and notes on legal bases: [docs/privacy.md](docs/privacy.md).
+
+## Limits and known caveats
+
+- **A guardrail, not DRM.** Hooks run on the developer's machine. Anyone with admin rights on that machine can edit managed settings, and a developer can edit their own transcript files. Use Pacegate for visibility, fairness and early warnings. For a hard money ceiling, also set the provider-side limits: Console workspace spend limits, Team or Enterprise spend limits, or cloud budgets.
+- **Usage is counted after each turn**, so a long turn can go past a budget before the next prompt is blocked. Once a hard budget is reached, tool calls in a running turn are denied.
+- **Seat plans:** on Team and Enterprise seats, usage within the seat allowance is not billed per token. There, dollar budgets are a usage-equivalent measure, not your invoice.
+- **claude.ai server-managed settings and MDM profiles take precedence over the file.** Under Claude Code's default `"first-wins"` behaviour, if your organization delivers any policy through the claude.ai admin console or an MDM profile, Claude Code ignores the managed settings file completely, Pacegate's hooks included. Then nothing is metered or enforced. Fix: add `"managedSourcesBehavior": "merge"` to that higher source, or deploy Pacegate's hook entries through it. `pacegate doctor` detects this and says so. See [docs/troubleshooting.md](docs/troubleshooting.md#higher-managed-source).
+- **Fail mode.** By default Claude Code keeps working when the server is unreachable (fail open). Strict mode (`enroll --strict` on a machine, or **Strict** under Settings → Enforcement for everyone) blocks prompts instead, after a 5-minute grace period. Developers see which mode applies in `pacegate status`.
+- **Model rules** apply when the session's model is known: on a `/model` switch, or after the session's first usage report. So a disallowed default model is usually blocked from the second prompt onward.
+- **What was tested:** usage metering (including subagents and `/compact`), prompt blocking, warnings and pause were checked end to end with a real Claude Code 2.1.346 on macOS. The tool-call, model-switch and status line hooks are covered by automated tests but have not yet been watched firing in a live session. Linux, Windows and MDM rollouts follow the documented managed-settings paths but have had less real-world testing. Please [report problems](https://github.com/farisbasha/pacegate/issues/new/choose) with `pacegate doctor` output.
+- **Not covered:** Claude Code calls that are written neither to the transcript nor to its model-call log are not metered. None were found in testing.
+
+## Configuration
+
+Everything is set in the dashboard: budgets, teams, model rules, pause, alerts, pricing, fail mode, retention, the developer notice, admins. Server options are command-line flags and environment variables.
+
+- [docs/configuration.md](docs/configuration.md): every setting and its default
+- [docs/cli.md](docs/cli.md): every command and flag
+- [docs/install.md](docs/install.md): server, HTTPS, developer machines, MDM, uninstall
+- [docs/api.md](docs/api.md): HTTP API
+- [docs/troubleshooting.md](docs/troubleshooting.md): `pacegate doctor` output explained
+- [docs/privacy.md](docs/privacy.md): data inventory and employee notice
+
+## How it compares
+
+All of these are reasonable tools. They solve different problems.
+
+| | **Pacegate** | **Claude apps gateway** (Anthropic) | **LiteLLM proxy** | **ccusage** |
+|---|---|---|---|---|
+| What it is | Hooks on each machine and one small server | Self-hosted gateway built into the `claude` binary | General LLM proxy with virtual keys | Local CLI that reads your transcripts |
+| In the request path | No | Yes | Yes | No |
+| Team and Enterprise seats | Yes | No: it replaces the claude.ai sign-in | Not its focus: built around API and cloud keys | Yes, for one person |
+| API key, Bedrock, Vertex | Yes | Yes | Yes | Yes, for one person |
+| Per-user budgets | Day, week or month; USD or tokens; soft and hard | Day, week or month; USD caps per user, group and org | Budgets per key, team and user | No |
+| How strong the limit is | Client-side guardrail | Enforced on the server | Enforced in the proxy | None |
+| Team view | Yes, live dashboard | Spend in `/usage` and the status line, Admin API | Admin UI | No (personal) |
+| Needs | Docker or Node.js 22.5+, no external database | OIDC identity provider, PostgreSQL, Linux, private network | A proxy deployment (see its docs) | Nothing |
+
+If your organization uses API keys or cloud credentials and already has an identity provider, the **Claude apps gateway** gives stronger, server-side enforcement. Use it. Pacegate is for teams that want something lighter, have seat users, or mix seats and keys. **ccusage** is a great personal tool and works alongside Pacegate. The comparison is based on each project's documentation as of December 2026; tell us if something is out of date.
+
+## FAQ
+
+**Does Pacegate see my prompts or code?**
+No. Hooks read only the token counts and model of each reply. Prompt text, responses, code and file contents never leave the machine. The project folder name is sent only if the admin turns it on.
+
+**Does it slow Claude Code down?**
+The prompt check waits for the server, capped at 1.5 seconds; on a nearby server it typically takes tens of milliseconds. Tool checks use a local cache. Usage reporting runs in a detached background process.
+
+**What happens when the server is down?**
+By default, Claude Code keeps working and usage reports wait in a local queue. In strict mode, prompts are blocked after a 5-minute grace period.
+
+**Can a developer get around it?**
+Someone with admin rights on their machine can. Pacegate is a guardrail for people who are on the same side; it is not tamper-proof. Use provider-side spend limits as the hard ceiling.
+
+**Are the dollar amounts my bill?**
+No. They are estimates from token counts and list prices, or your custom prices. On seat plans they measure usage, not money spent.
+
+**Can I use it for my own Pro or Max account?**
+Only for yourself, on your own machine. Pacegate must never be used to let several people use one account.
+
+**Does it log developers out or delete keys?**
+No. "Pause" blocks prompts with a message. To remove someone's access for good, use the native controls: remove their seat or revoke their key.
+
+**Why the new name?**
+Anthropic's terms don't allow "Claude Code" in third-party product names, and 1.x was built around sharing an account. 2.0 is a different product with a different purpose, so it got a new name.
+
+## Migrating from claude-code-limiter 1.x
+
+2.0 is a fresh install. Nothing is migrated: the usage model changed from prompt counts and "credits" to token counts and estimated cost, and the account-sharing features were removed.
+
+1. On each developer machine, remove 1.x first: `sudo npx @howincodes/claude-code-limiter uninstall`. Answer the prompt (1.x ignores `--yes`).
+2. Start a Pacegate 2.0 server, then add developers and budgets again.
+3. Enroll each machine with `pacegate enroll`.
+
+Step-by-step instructions, including the 1.x watchdog and what 1.x uninstall removes: [docs/migrating-from-1x.md](docs/migrating-from-1x.md).
+
+## Contributing and security
+
+- Bugs and ideas: [open an issue](https://github.com/farisbasha/pacegate/issues/new/choose). For bugs, include `pacegate doctor` output with private details removed.
+- Pull requests: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- Security problems: please report them privately. See [SECURITY.md](SECURITY.md).
+- Release notes: [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+Pacegate is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic.

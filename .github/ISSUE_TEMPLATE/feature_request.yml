@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an improvement or a new feature.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Pacegate stays small and honest on purpose. It won't add features for sharing one account or seat, for reading prompt content, for handling Claude credentials, or for sitting in the request path. See [CONTRIBUTING.md](https://github.com/farisbasha/pacegate/blob/main/CONTRIBUTING.md#ground-rules).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not the solution yet. Who runs into it, and how often?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you've considered
+      description: Including native Claude Code, Console or cloud provider controls, if relevant.
+  - type: input
+    id: team
+    attributes:
+      label: Team size and setup (optional)
+      placeholder: "12 developers, mix of Team seats and a Bedrock account"
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Ground rules
+      options:
+        - label: This does not help several people share one Claude account or seat.
+          required: true
