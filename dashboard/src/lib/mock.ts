@@ -51,7 +51,7 @@ const intensity = [1.6, 1.1, 2.4, 1.3, 0.8, 1.9, 0.4, 0.9, 0]
 for (let d = 44; d >= 0; d--) {
   users.forEach((u, i) => {
     const weekday = new Date(Date.now() - d * 86400000).getUTCDay()
-    if (weekday === 0 || weekday === 6) { if (rand() > 0.2) return }
+    if (d > 0 && (weekday === 0 || weekday === 6)) { if (rand() > 0.2) return }
     const n = Math.floor(intensity[i] * (6 + rand() * 10) * (d === 0 ? 0.7 : 1))
     for (let k = 0; k < n; k++) {
       const team = teams.find((t) => t.id === u.team_id)

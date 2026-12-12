@@ -12,10 +12,10 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 /* ---------------- Logo ---------------- */
 
-export function Mark({ size = 28, mono = false }: { size?: number; mono?: boolean }) {
+export function Mark({ size = 28, mono = false, onDark = false }: { size?: number; mono?: boolean; onDark?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="8 8 48 48" aria-hidden="true" className="shrink-0">
-      <path d="M14 51V31a18 18 0 0 1 36 0v20" fill="none" stroke={mono ? 'currentColor' : 'var(--pg-accent)'} strokeWidth="8" strokeLinecap="round" />
+      <path d="M14 51V31a18 18 0 0 1 36 0v20" fill="none" stroke={mono ? 'currentColor' : onDark ? '#7C87F8' : 'var(--pg-accent)'} strokeWidth="8" strokeLinecap="round" />
       <path d="M32 41L41.5 28.5" fill="none" stroke="#22C7E8" strokeWidth="5" strokeLinecap="round" />
       <circle cx="32" cy="41" r="5.5" fill="#22C7E8" />
     </svg>
@@ -50,7 +50,7 @@ export function Button({
         variant === 'primary' && 'bg-accent text-accent-ink hover:bg-accent-hover',
         variant === 'secondary' && 'border border-line-strong bg-surface text-ink hover:bg-surface-2',
         variant === 'ghost' && 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-        variant === 'danger' && 'bg-block text-white hover:opacity-90 dark:text-[#1a0a0b]',
+        variant === 'danger' && 'bg-block-bar text-white hover:opacity-90 dark:text-[#1a0a0b]',
         variant === 'danger-ghost' && 'text-block hover:bg-block-soft',
         className,
       )}
@@ -76,7 +76,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="font-display text-[26px] font-semibold leading-tight tracking-[-0.02em] text-ink">{title}</h1>
+        <h1 className="font-display text-[24px] font-[650] leading-8 tracking-[-0.01em] text-ink">{title}</h1>
         {description && <p className="mt-1 max-w-[68ch] text-sm text-ink-2">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -114,10 +114,10 @@ export function Estimated({ className, short }: { className?: string; short?: bo
 /* ---------------- Status ---------------- */
 
 const stateStyle: Record<UserState, { label: string; cls: string; dot: string }> = {
-  ok: { label: 'On pace', cls: 'bg-ok-soft text-ok', dot: 'bg-ok' },
+  ok: { label: 'On pace', cls: 'bg-ok-soft text-ok', dot: 'bg-ok-bar' },
   warn: { label: 'Near limit', cls: 'bg-warn-soft text-warn', dot: 'bg-warn-bar' },
-  block: { label: 'Blocked', cls: 'bg-block-soft text-block', dot: 'bg-block' },
-  paused: { label: 'Paused', cls: 'bg-paused-soft text-paused', dot: 'bg-paused' },
+  block: { label: 'Blocked', cls: 'bg-block-soft text-block', dot: 'bg-block-bar' },
+  paused: { label: 'Paused', cls: 'bg-paused-soft text-paused', dot: 'bg-paused-bar' },
 }
 
 export function StateBadge({ state, label }: { state: UserState | BudgetLevel; label?: string }) {
@@ -165,7 +165,7 @@ export function PaceBar({
   pct, warnPct = 80, elapsed, state, size = 'md', label,
 }: { pct: number; warnPct?: number; elapsed?: number | null; state: BudgetLevel | 'paused'; size?: 'sm' | 'md'; label?: string }) {
   const fill = Math.min(100, Math.max(0, pct))
-  const color = state === 'block' ? 'var(--pg-block)' : state === 'warn' ? 'var(--pg-warn-bar)' : state === 'paused' ? 'var(--pg-paused)' : 'var(--pg-accent)'
+  const color = state === 'block' ? 'var(--pg-block-bar)' : state === 'warn' ? 'var(--pg-warn-bar)' : state === 'paused' ? 'var(--pg-paused-bar)' : 'var(--pg-accent)'
   const h = size === 'sm' ? 6 : 8
   return (
     <div
@@ -265,7 +265,7 @@ export function Switch({ checked, onChange, label, description, disabled }: { ch
         onClick={() => onChange(!checked)}
         className={cx('relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-50', checked ? 'bg-accent' : 'bg-line-strong')}
       >
-        <span className={cx('absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-[18px]' : 'translate-x-0.5')} />
+        <span className={cx('absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform', checked ? 'translate-x-4' : 'translate-x-0')} />
       </button>
     </div>
   )
@@ -370,14 +370,14 @@ export function CopyButton({ text, label = 'Copy', size = 'sm', className }: { t
   )
 }
 
-export function CodeBlock({ code, label, wrap = true }: { code: string; label?: string; wrap?: boolean }) {
+export function CodeBlock({ code, label, wrap = true, prose = false }: { code: string; label?: string; wrap?: boolean; prose?: boolean }) {
   return (
     <div className="min-w-0 overflow-hidden rounded-card border border-line bg-sunk">
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
         <span className="truncate text-[12px] font-medium text-ink-2">{label}</span>
         <CopyButton text={code} />
       </div>
-      <pre className={cx('overflow-x-auto px-3 py-2.5 font-mono text-[12.5px] leading-relaxed text-ink', wrap && 'whitespace-pre-wrap break-all')}>{code}</pre>
+      <pre className={cx('overflow-x-auto px-3 py-2.5 leading-relaxed text-ink', prose ? 'font-sans text-[13px]' : 'font-mono text-[12.5px]', wrap && 'whitespace-pre-wrap [overflow-wrap:anywhere]')}>{code}</pre>
     </div>
   )
 }
@@ -480,7 +480,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               t.kind === 'error' ? 'border-block/40' : 'border-line',
             )}
           >
-            <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', t.kind === 'error' ? 'bg-block' : 'bg-ok')} aria-hidden="true" />
+            <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', t.kind === 'error' ? 'bg-block-bar' : 'bg-ok-bar')} aria-hidden="true" />
             <span className="min-w-0 flex-1">{t.text}</span>
             <button type="button" className="text-ink-3 hover:text-ink" aria-label="Dismiss" onClick={() => setItems((l) => l.filter((x) => x.id !== t.id))}>
               <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
@@ -517,7 +517,7 @@ export function Stat({ label, value, sub, loading }: { label: ReactNode; value: 
   return (
     <div className="min-w-0">
       <div className="text-[13px] text-ink-2">{label}</div>
-      {loading ? <Skeleton className="mt-2 h-7 w-24" /> : <div className="num mt-1 truncate font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">{value}</div>}
+      {loading ? <Skeleton className="mt-2 h-7 w-24" /> : <div className="num mt-1 truncate font-display text-[28px] font-[650] tracking-[-0.01em] text-ink">{value}</div>}
       {sub && !loading && <div className="num mt-0.5 truncate text-[12.5px] text-ink-3">{sub}</div>}
     </div>
   )

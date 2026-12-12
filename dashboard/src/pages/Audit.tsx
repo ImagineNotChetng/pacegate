@@ -39,7 +39,7 @@ export function AuditPage() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every admin action and sign-in, kept for as long as the server runs. Deleting a developer keeps only their name here."
+        description="Every admin action and sign-in. Deleting a developer keeps only their name here."
         actions={<a href={apiUrl('export/audit.csv')} download><Button icon={<Icon.download />}>Export CSV</Button></a>}
       />
       {first.error && <div className="mb-4"><ErrorState error={first.error} onRetry={first.reload} /></div>}

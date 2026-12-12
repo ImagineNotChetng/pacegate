@@ -54,8 +54,9 @@ export function BudgetsPage() {
             if (!rows.length) return null
             return (
               <Panel key={g.scope} title={g.title} description={g.hint} bodyClass="!px-0 !pb-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[640px]">
+                <div className="relative overflow-x-auto">
+                  <table className="w-full min-w-[640px] table-fixed">
+                    <colgroup><col className="w-[26%]" /><col className="w-[22%]" /><col className="w-[15%]" /><col className="w-[15%]" /><col className="w-[12%]" /><col className="w-[10%]" /></colgroup>
                     <thead className="border-y border-line bg-surface-2/50">
                       <tr><Th>Applies to</Th><Th>Limit</Th><Th>Shared</Th><Th>Warn at</Th><Th>At 100%</Th><Th><span className="sr-only">Actions</span></Th></tr>
                     </thead>
@@ -64,7 +65,7 @@ export function BudgetsPage() {
                         const s = subject(b)
                         return (
                           <tr key={b.id}>
-                            <Td className="font-medium text-ink">{s.link ? <a className="hover:text-accent hover:underline" href={href(s.link)}>{s.name}</a> : s.name}</Td>
+                            <Td className="truncate font-medium text-ink">{s.link ? <a className="hover:text-accent hover:underline" href={href(s.link)}>{s.name}</a> : s.name}</Td>
                             <Td className="num whitespace-nowrap text-ink">{metricValue(b.metric, b.limit)} <span className="text-ink-3">{periodText[b.period]}</span></Td>
                             <Td className="text-ink-2">{b.scope === 'user' ? '–' : b.per_member ? 'Each member' : 'Pooled'}</Td>
                             <Td className="num text-ink-2">{b.warn_pct ?? settings.warn_pct}%{b.warn_pct == null && <span className="text-ink-3"> (default)</span>}</Td>

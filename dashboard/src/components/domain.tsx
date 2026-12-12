@@ -33,15 +33,15 @@ export function BudgetMeter({ b, now = Date.now(), compact }: { b: BudgetState; 
 }
 
 const activityMeta: Record<ActivityType, { label: string; tone: string }> = {
-  block: { label: 'Blocked', tone: 'bg-block' },
+  block: { label: 'Blocked', tone: 'bg-block-bar' },
   warn: { label: 'Warning', tone: 'bg-warn-bar' },
-  pause: { label: 'Paused', tone: 'bg-paused' },
-  resume: { label: 'Resumed', tone: 'bg-ok' },
+  pause: { label: 'Paused', tone: 'bg-paused-bar' },
+  resume: { label: 'Resumed', tone: 'bg-ok-bar' },
   enroll: { label: 'Enrolled', tone: 'bg-accent' },
-  revoke: { label: 'Revoked', tone: 'bg-paused' },
+  revoke: { label: 'Revoked', tone: 'bg-paused-bar' },
   model_denied: { label: 'Model denied', tone: 'bg-warn-bar' },
-  runaway: { label: 'Runaway session', tone: 'bg-block' },
-  alert_failed: { label: 'Alert failed', tone: 'bg-block' },
+  runaway: { label: 'Runaway session', tone: 'bg-block-bar' },
+  alert_failed: { label: 'Alert failed', tone: 'bg-block-bar' },
 }
 
 export function ActivityRow({ a, now, fresh }: { a: Activity; now: number; fresh?: boolean }) {

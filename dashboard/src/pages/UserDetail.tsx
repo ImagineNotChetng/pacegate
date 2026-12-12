@@ -71,7 +71,7 @@ export function UserDetailPage({ id }: { id: number }) {
           <Avatar name={user.name} size={52} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 className="truncate font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">{user.name}</h1>
+              <h1 className="truncate font-display text-[26px] font-[650] tracking-[-0.01em] text-ink">{user.name}</h1>
               <StateBadge state={user.state} />
             </div>
             <p className="mt-0.5 truncate text-sm text-ink-2">
@@ -95,19 +95,20 @@ export function UserDetailPage({ id }: { id: number }) {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <div className="grid min-w-0 gap-6">
-          <section aria-label="Usage summary" className="grid overflow-hidden rounded-panel border border-line bg-surface shadow-card sm:grid-cols-3">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-6">
+          <section aria-label="Usage summary" className="order-1 grid min-w-0 grid-cols-3 overflow-hidden rounded-panel border border-line bg-surface shadow-card xl:order-none">
             {(['day', 'week', 'month'] as const).map((p, i) => (
-              <div key={p} className={`min-w-0 px-5 py-4 ${i ? 'border-t border-line sm:border-l sm:border-t-0' : ''}`}>
+              <div key={p} className={`min-w-0 px-3 py-3.5 sm:px-5 sm:py-4 ${i ? 'border-l border-line' : ''}`}>
                 <div className="text-[13px] text-ink-2">{p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}</div>
-                <div className="num mt-1 font-display text-[24px] font-semibold tracking-[-0.02em] text-ink">{usd(user.usage[p].usd)}</div>
-                <div className="num text-[12.5px] text-ink-3">{tokens(user.usage[p].tokens)} tokens, {int(user.usage[p].requests)} req</div>
+                <div className="num mt-1 truncate font-display text-[19px] font-[650] tracking-[-0.01em] text-ink sm:text-[24px]">{usd(user.usage[p].usd)}</div>
+                <div className="num truncate text-[12px] text-ink-3 sm:text-[12.5px]">{tokens(user.usage[p].tokens)} tok<span className="hidden sm:inline">, {int(user.usage[p].requests)} req</span></div>
               </div>
             ))}
           </section>
 
           <Panel
+            className="order-3 xl:order-none"
             title="Daily usage by model"
             description={<>Last 30 days. <Estimated short /></>}
             actions={<Segmented size="sm" label="Metric" value={metric} onChange={setMetric} options={[{ value: 'usd', label: 'USD' }, { value: 'tokens', label: 'Tokens' }]} />}
@@ -117,11 +118,12 @@ export function UserDetailPage({ id }: { id: number }) {
             )}
           </Panel>
 
-          <SessionsPanel userId={user.id} />
+          <div className="order-6 min-w-0 xl:order-none"><SessionsPanel userId={user.id} /></div>
         </div>
 
-        <div className="grid min-w-0 content-start gap-6">
+        <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-6">
           <Panel
+            className="order-2 xl:order-none"
             title="Budgets"
             description="Every budget that applies, tightest first"
             actions={<Button size="sm" icon={<Icon.plus />} onClick={() => setBudgetEdit(null)}>Add</Button>}
@@ -133,31 +135,28 @@ export function UserDetailPage({ id }: { id: number }) {
                 {[...user.budgets].sort((a, b) => b.pct - a.pct).map((b) => (
                   <li key={b.id}>
                     <BudgetMeter b={b} now={now} />
-                    <div className="mt-1 flex items-center gap-2">
-                      <Tag className="!h-5 !text-[11px]">{b.scope === 'user' ? 'Personal' : b.scope === 'team' ? 'Team' : 'Organization'}</Tag>
-                      {own.has(b.id) && (
-                        <button type="button" className="text-[12px] font-medium text-accent hover:underline" onClick={() => setBudgetEdit(budgets.data!.items.find((x) => x.id === b.id) || null)}>Edit</button>
-                      )}
-                    </div>
+                    {own.has(b.id) && (
+                      <button type="button" className="mt-1 text-[12px] font-medium text-accent hover:underline" onClick={() => setBudgetEdit(budgets.data!.items.find((x) => x.id === b.id) || null)}>Edit personal budget</button>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </Panel>
 
-          <Panel title="Model rule">
+          <Panel title="Model rule" className="order-4 xl:order-none">
             <ModelChips models={user.effective_models} />
             <p className="mt-2 text-[12.5px] text-ink-3">
               {user.allowed_models === null ? (user.team_name ? `Inherited from team ${user.team_name}.` : 'No rule: every model is allowed.') : 'Set on this developer.'}
             </p>
           </Panel>
 
-          <Panel title="This month by model">
+          <Panel title="This month by model" className="order-5 xl:order-none">
             <BarList metric="usd" empty="No requests this month." items={(user.by_model || []).map((m) => ({ key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req` }))} />
           </Panel>
 
           {extraTotals.size > 0 && (
-            <Panel title="Output, last 30 days" description="From Claude Code's own metrics">
+            <Panel title="Output, last 30 days" description="From Claude Code's own metrics" className="order-7 xl:order-none">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
                 {[...extraTotals].filter(([k]) => EXTRA_LABELS[k]).map(([k, v]) => (
                   <div key={k}>
@@ -169,15 +168,15 @@ export function UserDetailPage({ id }: { id: number }) {
             </Panel>
           )}
 
-          <DevicesPanel devices={user.device_list} userId={user.id} now={now} />
+          <div className="order-8 min-w-0 xl:order-none"><DevicesPanel devices={user.device_list} userId={user.id} now={now} /></div>
 
-          <Panel title="Recent events" bodyClass="!px-0 !pb-1">
+          <Panel title="Recent events" bodyClass="!px-0 !pb-1" className="order-9 xl:order-none">
             {(activity.data?.items || []).length === 0 ? <p className="px-5 pb-4 text-[13px] text-ink-3">No warnings, blocks or pauses.</p> : (
               <ul className="divide-y divide-line">{activity.data!.items.map((a) => <ActivityRow key={a.id} a={a} now={now} />)}</ul>
             )}
           </Panel>
 
-          <Panel title="Delete developer" className="border-block/30">
+          <Panel title="Delete developer" className="order-10 border-block/30 xl:order-none">
             <p className="text-[13px] text-ink-2">Erases {user.name} and all their data: requests, sessions, devices and events. Their devices stop reporting. The audit log keeps only the name.</p>
             <Button className="mt-3" variant="danger-ghost" icon={<Icon.trash />} onClick={() => setDeleting(true)}>Delete developer and data</Button>
           </Panel>
@@ -245,7 +244,20 @@ function SessionsPanel({ userId }: { userId: number }) {
         <p className="px-5 pb-5 text-[13px] text-ink-3">No sessions yet.</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
+          <ul className="divide-y divide-line border-t border-line sm:hidden">
+            {items.map((s) => (
+              <li key={s.id} className="px-5 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[13.5px] text-ink">{dateTime(s.first_at)}</span>
+                  <span className="num text-[13.5px] font-medium text-ink">{usd(s.usd)}</span>
+                </div>
+                <div className="mt-0.5 truncate text-[12.5px] text-ink-3">
+                  {[settings.collect_project ? s.project : null, s.models.map(modelName).join(', '), `${int(s.requests)} req`].filter(Boolean).join(', ')}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="relative hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[560px]">
               <thead className="border-y border-line bg-surface-2/50">
                 <tr><Th>Started</Th><Th>Duration</Th>{settings.collect_project && <Th>Project</Th>}<Th>Models</Th><Th align="right">Requests</Th><Th align="right">Estimated</Th></tr>

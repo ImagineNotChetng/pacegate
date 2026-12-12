@@ -1,68 +1,89 @@
 /*
   Pacegate dashboard theme. ALL brand values live in this file.
-  Swap palette/type here; components only use the semantic tokens below.
+  Source: brand/tokens.json v1.0.0 (Pacegate brand lane, 12 Dec 2026).
+  Components only use the semantic --pg-* tokens below.
   Light is the default; [data-theme="dark"] on <html> selects dark.
 */
+
+/* Inter (OFL), self-hosted: the dashboard never calls a font CDN. Latin + Latin Extended only. */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
 
 :root {
   color-scheme: light;
 
-  /* Type */
-  --pg-font-sans: "Inter Variable", "Inter", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Type (tokens.font) */
+  --pg-font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --pg-font-display: var(--pg-font-sans);
-  --pg-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --pg-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --pg-weight-heading: 650;
 
-  /* Surfaces */
-  --pg-bg: #f4f5f9;
+  /* Surfaces (tokens.color.light) */
+  --pg-bg: #fafbfd;
   --pg-surface: #ffffff;
-  --pg-surface-2: #eef0f6;
-  --pg-surface-sunk: #e7e9f1;
-  --pg-border: #dfe2ec;
-  --pg-border-strong: #c9cedc;
+  --pg-surface-2: #f4f5fa;
+  --pg-surface-sunk: #eceef5;
+  --pg-border: #dde0ea;
+  --pg-border-strong: #c3c7d6;
 
   /* Ink */
-  --pg-ink: #121629;
-  --pg-ink-2: #4a5068;
-  --pg-ink-3: #767d96;
+  --pg-ink: #0b0f1e;
+  --pg-ink-2: #4e546b;
+  --pg-ink-3: #646a82;
 
   /* Brand */
-  --pg-accent: #4f5bef;          /* gate indigo */
-  --pg-accent-hover: #3f4adb;
+  --pg-accent: #4f5bef;          /* primary */
+  --pg-accent-hover: #3f49d6;
   --pg-accent-ink: #ffffff;
-  --pg-accent-soft: #eceefe;
-  --pg-needle: #0fa8c8;          /* pace needle (cyan) */
-  --pg-focus: #4f5bef;
+  --pg-accent-soft: #eef0ff;     /* primary-tint */
+  --pg-needle: #0fafd0;          /* accent 500: pace needle, live dot */
+  --pg-needle-ink: #0c6f86;      /* accent as text on light */
+  --pg-focus: #7c87f8;
 
   /* Status (reserved: never used as series colors) */
-  --pg-ok: #16875a;
-  --pg-ok-soft: #e3f4ec;
-  --pg-warn: #a86a00;
-  --pg-warn-bar: #e2a40c;
-  --pg-warn-soft: #fbf1db;
-  --pg-block: #c8323a;
-  --pg-block-soft: #fbe6e7;
-  --pg-paused: #5f6680;
-  --pg-paused-soft: #eceef4;
+  --pg-ok: #15803d;
+  --pg-ok-bar: #16a34a;
+  --pg-ok-soft: #ecfdf3;
+  --pg-warn: #a16207;
+  --pg-warn-bar: #b88400;
+  --pg-warn-soft: #fef9e7;
+  --pg-block: #c4272d;
+  --pg-block-bar: #e5484d;
+  --pg-block-soft: #fef0f0;
+  --pg-paused: #4e546b;
+  --pg-paused-bar: #6b7189;
+  --pg-paused-soft: #f4f5fa;
 
-  /* Charts: categorical series (fixed order, validated dataviz default) */
+  /* Charts: categorical series (tokens.color.chart.light, validated) */
   --pg-series-1: #4f5bef;
-  --pg-series-2: #00b894;
-  --pg-series-3: #f2a600;
-  --pg-series-4: #ee7fac;
-  --pg-series-5: #257de0;
-  --pg-series-6: #008a17;
-  --pg-series-7: #9a6be2;
-  --pg-series-other: #9aa0b4;
-  --pg-grid: #e6e8f0;
-  --pg-track: #e8eaf2;
+  --pg-series-2: #0a8ba8;
+  --pg-series-3: #9b6bf2;
+  --pg-series-4: #e5609e;
+  --pg-series-other: #8a90a6;
+  --pg-grid: #eceef5;
+  --pg-track: #eceef5;
 
   /* Chrome */
-  --pg-sidebar: #0f1427;
-  --pg-sidebar-ink: #c4c8dc;
+  --pg-sidebar: #0b0f1e;
+  --pg-sidebar-ink: #9399ae;
   --pg-sidebar-ink-strong: #ffffff;
   --pg-sidebar-active: rgba(124, 135, 248, 0.16);
-  --pg-shadow: 0 1px 2px rgba(18, 22, 41, 0.05), 0 1px 1px rgba(18, 22, 41, 0.03);
-  --pg-shadow-pop: 0 12px 32px rgba(18, 22, 41, 0.16), 0 2px 6px rgba(18, 22, 41, 0.08);
+  --pg-shadow: 0 1px 2px rgba(11, 15, 30, 0.06), 0 4px 16px rgba(11, 15, 30, 0.04);
+  --pg-shadow-pop: 0 8px 32px rgba(11, 15, 30, 0.12), 0 1px 3px rgba(11, 15, 30, 0.08);
   --pg-radius: 10px;
   --pg-radius-lg: 14px;
 }
@@ -71,48 +92,50 @@
   color-scheme: dark;
 
   --pg-bg: #0b0f1e;
-  --pg-surface: #121729;
-  --pg-surface-2: #181e33;
-  --pg-surface-sunk: #0e1224;
-  --pg-border: #232a42;
-  --pg-border-strong: #313a58;
+  --pg-surface: #121524;
+  --pg-surface-2: #1a1e2e;
+  --pg-surface-sunk: #0e1120;
+  --pg-border: #2a3048;
+  --pg-border-strong: #373c50;
 
-  --pg-ink: #e8eaf4;
-  --pg-ink-2: #a6acc4;
-  --pg-ink-3: #7a819c;
+  --pg-ink: #f4f5fa;
+  --pg-ink-2: #9399ae;
+  --pg-ink-3: #80869c;
 
   --pg-accent: #7c87f8;
-  --pg-accent-hover: #929cfa;
+  --pg-accent-hover: #a1aafc;
   --pg-accent-ink: #0b0f1e;
-  --pg-accent-soft: rgba(124, 135, 248, 0.14);
+  --pg-accent-soft: #1c2150;
   --pg-needle: #22c7e8;
-  --pg-focus: #929cfa;
+  --pg-needle-ink: #22c7e8;
+  --pg-focus: #a1aafc;
 
-  --pg-ok: #3fcf8e;
-  --pg-ok-soft: rgba(63, 207, 142, 0.12);
-  --pg-warn: #f2bd3c;
-  --pg-warn-bar: #e8b020;
-  --pg-warn-soft: rgba(242, 189, 60, 0.12);
-  --pg-block: #ff6b70;
-  --pg-block-soft: rgba(255, 107, 112, 0.13);
-  --pg-paused: #a2a8c0;
-  --pg-paused-soft: rgba(162, 168, 192, 0.12);
+  --pg-ok: #4ade80;
+  --pg-ok-bar: #2fcb6e;
+  --pg-ok-soft: #0f2a1c;
+  --pg-warn: #fcd34d;
+  --pg-warn-bar: #facc15;
+  --pg-warn-soft: #2c2410;
+  --pg-block: #ff8a8e;
+  --pg-block-bar: #ff5c61;
+  --pg-block-soft: #33161a;
+  --pg-paused: #9399ae;
+  --pg-paused-bar: #6b7189;
+  --pg-paused-soft: #1a1e2e;
 
+  /* Brand dark chart steps re-stepped to pass the CVD/normal-vision validator on #121524 */
   --pg-series-1: #7c87f8;
-  --pg-series-2: #00a888;
-  --pg-series-3: #d28e05;
-  --pg-series-4: #e24d8b;
-  --pg-series-5: #338ced;
-  --pg-series-6: #0aac23;
-  --pg-series-7: #b49af0;
-  --pg-series-other: #5d6480;
-  --pg-grid: #1d2339;
-  --pg-track: #1d2338;
+  --pg-series-2: #0a8ba8;
+  --pg-series-3: #a884f7;
+  --pg-series-4: #e5609e;
+  --pg-series-other: #6b7189;
+  --pg-grid: #1f2336;
+  --pg-track: #222740;
 
   --pg-sidebar: #080b17;
-  --pg-sidebar-ink: #a6acc4;
+  --pg-sidebar-ink: #9399ae;
   --pg-sidebar-ink-strong: #ffffff;
   --pg-sidebar-active: rgba(124, 135, 248, 0.16);
-  --pg-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
-  --pg-shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --pg-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --pg-shadow-pop: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }

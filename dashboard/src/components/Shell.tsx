@@ -26,7 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => setOpen(false), [route.path])
 
   return (
-    <div className="min-h-screen lg:pl-[248px]">
+    <div className="min-h-screen lg:bg-[linear-gradient(to_right,var(--pg-sidebar)_248px,transparent_248px)] lg:pl-[248px]">
       <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:shadow-pop">
         Skip to content
       </a>
@@ -55,7 +55,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1240px] px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-10 lg:pt-9">
+      <main id="main" tabIndex={-1} className="min-h-screen bg-bg mx-auto w-full max-w-[1240px] px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-10 lg:pt-9">
         <LicenseBanner />
         {children}
       </main>
@@ -70,7 +70,7 @@ function Sidebar({ path, onClose }: { path: string; onClose?: () => void }) {
     <div className="flex h-full flex-col bg-side text-side-ink">
       <div className="flex items-center justify-between px-5 pb-6 pt-5">
         <a href="#/" className="flex items-center gap-2.5 text-side-strong">
-          <Mark size={28} />
+          <Mark size={28} onDark />
           <span className="text-[17px] font-semibold tracking-[-0.01em]">Pacegate</span>
         </a>
         {onClose && (

@@ -59,7 +59,7 @@ export function EnrollPage() {
         description="Each developer machine is enrolled once with a single-use code. Enrollment configures Claude Code's official telemetry and hooks; it never reads or stores Claude logins or API keys."
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 content-start gap-6">
           <Panel title="1. Choose the developer">
             {users.error ? <ErrorState error={users.error} onRetry={users.reload} /> : (
@@ -98,7 +98,7 @@ export function EnrollPage() {
                   <>
                     <CodeBlock code={command} label={os === 'windows' ? 'Administrator PowerShell or Command Prompt' : 'Terminal'} />
                     <p className="text-[12.5px] text-ink-3">
-                      Needs Node.js 22.5 or newer, and admin rights to write Claude Code's managed settings. Add <code className="font-mono text-ink-2">--strict</code> for fail-closed mode (prompts are blocked if the server is unreachable); the developer is told when strict mode is on.
+                      Needs Node.js 22.5 or newer, and admin rights to write Claude Code's managed settings. Add <code className="whitespace-nowrap font-mono text-ink-2">--strict</code> for fail-closed mode (prompts are blocked if the server is unreachable); the developer is told when strict mode is on.
                     </p>
                   </>
                 ) : (
@@ -120,7 +120,7 @@ export function EnrollPage() {
             <p className="mt-3 text-[12.5px] text-ink-3">Developers can see their own usage, budgets and this notice with <code className="font-mono text-ink-2">pacegate status</code> and in the Claude Code status line. Edit the notice in Settings.</p>
             {result && (
               <div className="mt-4">
-                <CodeBlock code={devMessage} label="Ready-to-send message" />
+                <CodeBlock code={devMessage} label="Ready-to-send message" prose />
               </div>
             )}
           </Panel>

@@ -22,6 +22,10 @@
   --color-accent-ink: var(--pg-accent-ink);
   --color-accent-soft: var(--pg-accent-soft);
   --color-needle: var(--pg-needle);
+  --color-needle-ink: var(--pg-needle-ink);
+  --color-ok-bar: var(--pg-ok-bar);
+  --color-block-bar: var(--pg-block-bar);
+  --color-paused-bar: var(--pg-paused-bar);
   --color-ok: var(--pg-ok);
   --color-ok-soft: var(--pg-ok-soft);
   --color-warn: var(--pg-warn);

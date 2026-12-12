@@ -7,7 +7,7 @@ function AuthFrame({ children, aside }: { children: ReactNode; aside: ReactNode 
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="relative hidden overflow-hidden bg-side text-side-ink lg:flex lg:flex-col lg:justify-between lg:p-12">
         <div className="flex items-center gap-2.5 text-side-strong">
-          <Mark size={30} />
+          <Mark size={30} onDark />
           <span className="text-lg font-semibold tracking-[-0.01em]">Pacegate</span>
         </div>
         <GaugeArt />
@@ -67,7 +67,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
 
   return (
     <AuthFrame aside={<><p className="text-[22px] font-semibold leading-snug text-side-strong">Budgets, model rules and live usage for your Claude Code team.</p><p className="mt-3 text-sm">Self-hosted. Metadata only: no prompt text, no file contents.</p></>}>
-      <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">Sign in</h1>
+      <h1 className="text-[26px] font-[650] tracking-[-0.01em] text-ink">Sign in</h1>
       <p className="mt-1 text-sm text-ink-2">Use your Pacegate admin account.</p>
       <form className="mt-7 space-y-4" onSubmit={submit} noValidate>
         <Field label="Username" htmlFor="u">
@@ -140,7 +140,7 @@ export function SetupPage({ onDone }: { onDone: () => void }) {
 
   return (
     <AuthFrame aside={<><p className="text-[22px] font-semibold leading-snug text-side-strong">Set up takes about five minutes.</p><ol className="mt-4 list-decimal space-y-1.5 pl-5 text-sm"><li>Create the first admin.</li><li>Add developers and their budgets.</li><li>Enroll each developer's machine with a one-time code.</li></ol></>}>
-      <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-ink">Set up Pacegate</h1>
+      <h1 className="text-[26px] font-[650] tracking-[-0.01em] text-ink">Set up Pacegate</h1>
       <p className="mt-1 text-sm text-ink-2">Create the first admin account for this server.</p>
       <form className="mt-7 space-y-4" onSubmit={submit} noValidate>
         {mode === 'token' && (

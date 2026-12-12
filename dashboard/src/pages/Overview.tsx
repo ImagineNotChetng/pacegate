@@ -31,24 +31,24 @@ export function OverviewPage() {
       {ov.error && <div className="mb-6"><ErrorState error={ov.error} onRetry={ov.reload} /></div>}
 
       {/* Spend strip: one band, four readings */}
-      <section aria-label="Spend summary" className="mb-6 grid overflow-hidden rounded-panel border border-line bg-surface shadow-card sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Spend summary" className="mb-6 grid grid-cols-2 overflow-hidden rounded-panel border border-line bg-surface shadow-card xl:grid-cols-4">
         {(['day', 'week', 'month'] as const).map((p, i) => (
-          <div key={p} className={`min-w-0 px-5 py-4 ${i > 0 ? 'border-t border-line sm:border-t-0' : ''} ${i === 1 ? 'sm:border-l' : ''} ${i === 2 ? 'sm:border-t xl:border-t-0 xl:border-l' : ''}`}>
+          <div key={p} className={`min-w-0 px-4 py-4 sm:px-5 ${i === 1 ? 'border-l border-line' : ''} ${i === 2 ? 'border-t border-line xl:border-t-0 xl:border-l' : ''}`}>
             <div className="text-[13px] text-ink-2">{p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}</div>
             {loading ? <Skeleton className="mt-2 h-8 w-28" /> : (
-              <div className="num mt-1 font-display text-[28px] font-semibold tracking-[-0.02em] text-ink">{usd(o?.totals[p].usd)}</div>
+              <div className="num mt-1 truncate font-display text-[22px] font-[650] tracking-[-0.01em] text-ink sm:text-[28px]">{usd(o?.totals[p].usd)}</div>
             )}
-            {!loading && <div className="num mt-0.5 text-[12.5px] text-ink-3">{tokens(o?.totals[p].tokens)} tokens, {int(o?.totals[p].requests)} requests</div>}
+            {!loading && <div className="num mt-0.5 text-[12px] text-ink-3 sm:text-[12.5px]">{tokens(o?.totals[p].tokens)} tokens<span className="hidden sm:inline">, {int(o?.totals[p].requests)} requests</span></div>}
           </div>
         ))}
-        <div className="min-w-0 border-t border-line bg-surface-2/60 px-5 py-4 sm:border-l xl:border-t-0">
-          <div className="text-[13px] text-ink-2">Burn rate, last hour</div>
+        <div className="min-w-0 border-l border-t border-line bg-surface-2/60 px-4 py-4 sm:px-5 xl:border-t-0">
+          <div className="text-[13px] text-ink-2">Burn rate<span className="hidden sm:inline">, last hour</span></div>
           {loading ? <Skeleton className="mt-2 h-8 w-24" /> : (
-            <div className="num mt-1 font-display text-[28px] font-semibold tracking-[-0.02em] text-ink">
+            <div className="num mt-1 truncate font-display text-[22px] font-[650] tracking-[-0.01em] text-ink sm:text-[28px]">
               {usd(o?.burn_rate_usd_per_hour)}<span className="text-[15px] font-medium text-ink-3">/h</span>
             </div>
           )}
-          {!loading && <div className="num mt-0.5 text-[12.5px] text-ink-3">{o?.active_sessions_1h ?? 0} active sessions, {o?.active_users_today ?? 0} developers today</div>}
+          {!loading && <div className="num mt-0.5 text-[12px] text-ink-3 sm:text-[12.5px]">{o?.active_sessions_1h ?? 0} active sessions<span className="hidden sm:inline">, {o?.active_users_today ?? 0} developers today</span></div>}
         </div>
       </section>
 
@@ -60,7 +60,7 @@ export function OverviewPage() {
         </Panel>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start">
         <Panel
           title="Spend by model"
           description={metric === 'usd' ? 'Estimated USD per day' : 'Tokens per day (input, output and cache)'}
@@ -84,6 +84,7 @@ export function OverviewPage() {
             </div>
           ) : (
             <ul className="space-y-4">
+              {o && o.near_limit.length === 0 && <li className="text-[13px] text-ink-3">No developer is near a budget limit.</li>}
               {o?.near_limit.map((n) => (
                 <li key={`${n.user_id}-${n.budget.id}`}>
                   <a href={href(`/users/${n.user_id}`)} className="-mx-2 block rounded-md px-2 py-1 hover:bg-surface-2">
@@ -112,7 +113,7 @@ export function OverviewPage() {
         </Panel>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start">
         <Panel title="Live feed" description="Requests and policy events as they happen" bodyClass="!px-0 !pb-1 max-h-[460px] overflow-y-auto">
           {loading ? <div className="px-5 pb-4"><SkeletonRows rows={6} /></div> : <LiveFeed initial={o?.recent_activity || []} now={now} />}
         </Panel>

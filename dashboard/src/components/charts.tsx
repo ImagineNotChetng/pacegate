@@ -1,17 +1,23 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { dayLabel, modelName, tokens as fmtTokens, usd } from '../lib/format'
 import type { Metric, TimePoint } from '../lib/types'
 import { cx } from './ui'
 
 /* Series colors: fixed slot order, assigned once per entity per session, so a filter
    never repaints a model. More than 7 entities fold into "Other". */
-const SLOTS = 7
+const SLOTS = 4
 const registry = new Map<string, number>()
+// Known model families get a fixed home slot (Sonnet = brand indigo); other keys take the next free slot.
+const HOME: [RegExp, number][] = [[/sonnet/i, 1], [/opus/i, 2], [/haiku/i, 3]]
 export function seriesColor(key: string) {
   if (key === '__other') return 'var(--pg-series-other)'
   if (!registry.has(key)) {
-    if (registry.size >= SLOTS) return 'var(--pg-series-other)'
-    registry.set(key, registry.size + 1)
+    const used = new Set(registry.values())
+    const home = HOME.find(([re]) => re.test(key))?.[1]
+    let slot = home && !used.has(home) ? home : 0
+    if (!slot) for (let i = 4; i <= SLOTS + 3 && !slot; i++) { const s = ((i - 1) % SLOTS) + 1; if (!used.has(s)) slot = s }
+    if (!slot) return 'var(--pg-series-other)'
+    registry.set(key, slot)
   }
   return `var(--pg-series-${registry.get(key)})`
 }
@@ -40,6 +46,14 @@ export function StackedBars({ points, days, metric, group, height = 220, labelFo
   const [hover, setHover] = useState<number | null>(null)
   const [asTable, setAsTable] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(600)
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [asTable])
 
   const { keys, matrix, max, totals } = useMemo(() => {
     const totalsByKey = new Map<string, number>()
@@ -80,7 +94,9 @@ export function StackedBars({ points, days, metric, group, height = 220, labelFo
 
   const tipIdx = hover
   const tipLeftPct = tipIdx != null ? ((tipIdx + 0.5) / n) * 100 : 0
-  const labelEvery = Math.ceil(n / (wrap.current && wrap.current.clientWidth < 500 ? 5 : 10))
+  const maxLabels = Math.max(2, Math.floor(width / 64))
+  const labelEvery = Math.max(1, Math.ceil(n / maxLabels))
+  const tickFmt = (v: number) => (metric === 'usd' ? '$' + (v >= 1000 ? `${trimNum(v / 1000)}k` : trimNum(v)) : fmtTokens(v))
 
   return (
     <figure className="min-w-0">
@@ -125,7 +141,7 @@ export function StackedBars({ points, days, metric, group, height = 220, labelFo
       ) : (
         <div ref={wrap} className="relative flex gap-2">
           <div className="num flex shrink-0 flex-col justify-between pb-5 text-right text-[11px] text-ink-3" style={{ height }} aria-hidden="true">
-            {[...ticks].reverse().map((t) => <span key={t} className="leading-none">{fmt(t)}</span>)}
+            {[...ticks].reverse().map((t) => <span key={t} className="leading-none">{tickFmt(t)}</span>)}
           </div>
           <div className="relative min-w-0 flex-1">
             <svg
@@ -159,13 +175,17 @@ export function StackedBars({ points, days, metric, group, height = 220, labelFo
               })}
             </svg>
             <div className="relative h-5 text-[11px] text-ink-3" aria-hidden="true">
-              {days.map((d, i) =>
-                i % labelEvery === 0 || i === n - 1 ? (
-                  <span key={d} className="num absolute top-1 -translate-x-1/2 whitespace-nowrap" style={{ left: `${((i + 0.5) / n) * 100}%` }}>
-                    {i === n - 1 || (n - 1 - i) >= labelEvery * 0.6 ? dayLabel(d) : ''}
+              {days.map((d, i) => {
+                const last = i === n - 1
+                const show = last || (i % labelEvery === 0 && n - 1 - i >= labelEvery)
+                if (!show) return null
+                const first = i === 0
+                return (
+                  <span key={d} className="num absolute top-1 whitespace-nowrap" style={{ left: `${((i + 0.5) / n) * 100}%`, transform: last ? 'translateX(-100%)' : first ? 'translateX(-30%)' : 'translateX(-50%)' }}>
+                    {dayLabel(d)}
                   </span>
-                ) : null,
-              )}
+                )
+              }              )}
             </div>
             {empty && (
               <div className="absolute inset-0 flex items-center justify-center pb-5 text-[13px] text-ink-3">No usage in this range yet</div>
@@ -190,6 +210,10 @@ export function StackedBars({ points, days, metric, group, height = 220, labelFo
       )}
     </figure>
   )
+}
+
+function trimNum(v: number) {
+  return Number.isInteger(v) ? String(v) : v.toFixed(v < 1 ? 2 : 1).replace(/\.0$/, '')
 }
 
 function niceTicks(max: number): number[] {

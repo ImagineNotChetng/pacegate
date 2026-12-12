@@ -47,7 +47,7 @@ function SaveRow({ busy, dirty, children }: { busy: boolean; dirty: boolean; chi
   return (
     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
       <span className="text-[12.5px] text-ink-3">{children}</span>
-      <Button type="submit" variant="primary" loading={busy} disabled={!dirty}>Save changes</Button>
+      <Button type="submit" variant="primary" className="ml-auto" loading={busy} disabled={!dirty}>Save changes</Button>
     </div>
   )
 }
@@ -214,7 +214,7 @@ function PricingSection() {
           description={custom ? 'USD per million tokens. The first row whose name appears in the model id wins.' : "Off: uses Claude Code's own cost estimate (cost_usd) for each request."}
         />
         {custom && (
-          <div className="mt-4 overflow-x-auto">
+          <div className="relative mt-4 overflow-x-auto">
             <table className="w-full min-w-[620px]">
               <thead>
                 <tr className="text-left text-[12px] text-ink-3">

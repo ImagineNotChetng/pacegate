@@ -61,7 +61,7 @@ export function AlertsPage() {
         description="Send warnings, blocks, pauses and runaway sessions to Slack or any webhook. Each crossing alerts once per budget window."
         actions={<Button variant="primary" icon={<Icon.plus />} onClick={() => setEditing(null)}>Add destination</Button>}
       />
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 content-start gap-6">
           <Panel title="Destinations" bodyClass="!px-0 !pb-0">
             {hooks.length === 0 ? (
@@ -109,16 +109,16 @@ export function AlertsPage() {
                 }
               }}
             >
-              <Field label="More than (USD, estimated)" htmlFor="ru" className="sm:w-48">
+              <Field label="More than (estimated USD)" htmlFor="ru" className="sm:w-48">
                 <Input id="ru" inputMode="decimal" className="num" value={runUsd} onChange={(e) => setRunUsd(e.target.value)} />
               </Field>
-              <Field label="Within (minutes)" htmlFor="rm" className="sm:w-40" hint="0 turns it off">
+              <Field label="Within (minutes)" htmlFor="rm" className="sm:w-40">
                 <Input id="rm" inputMode="numeric" className="num" value={runMin} onChange={(e) => setRunMin(e.target.value)} />
               </Field>
-              <Button type="submit" loading={savingRun} className="sm:mb-[22px]">Save rule</Button>
+              <Button type="submit" loading={savingRun}>Save rule</Button>
             </form>
             <p className="mt-3 text-[13px] text-ink-2">
-              {runawayOff ? 'Runaway alerts are off.' : <>Alerts when one session spends more than <span className="num font-medium text-ink">${runUsd}</span> within <span className="num font-medium text-ink">{runMin} minutes</span>.</>}
+              {runawayOff ? 'Runaway alerts are off. Set minutes above 0 to turn them on.' : <>Alerts when one session spends more than <span className="num font-medium text-ink">${runUsd}</span> within <span className="num font-medium text-ink">{runMin} minutes</span>. Set minutes to 0 to turn this off.</>}
             </p>
           </Panel>
         </div>
