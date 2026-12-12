@@ -117,4 +117,15 @@ export function initials(name: string) {
   return ((parts[0]?.[0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?'
 }
 
-export const ESTIMATED = 'Estimated (Claude Code cost estimate)'
+/** How every dollar figure is made (hooks report token counts; the server prices them). */
+export const ESTIMATED = 'Estimated from token counts and the price list (Anthropic list prices or your custom prices)'
+
+/** Request source: "main" | "subagent" | a side-call source such as "compact". */
+export function sourceLabel(s: string | null | undefined) {
+  if (!s || s === 'main') return 'Main'
+  if (s === 'subagent') return 'Subagent'
+  if (s === 'compact') return 'Compaction'
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/[_-]/g, ' ')
+}
+
+export const UNKNOWN_PRICE_HINT = 'Price unknown: not in the price list, so it is estimated at the highest known rate. Add a custom price in Settings, Pricing.'

@@ -6,7 +6,7 @@ import { href } from '../lib/router'
 import { int, modelName, tokens, usd } from '../lib/format'
 import type { Metric, Overview, TimePoint } from '../lib/types'
 import { BarList, StackedBars, lastNDays, seriesColor } from '../components/charts'
-import { BudgetMeter, LiveFeed } from '../components/domain'
+import { BudgetMeter, LiveFeed, UnknownPrice } from '../components/domain'
 import { Avatar, EmptyState, ErrorState, Estimated, PageHeader, Panel, Segmented, Skeleton, SkeletonRows, LinkButton } from '../components/ui'
 
 export function OverviewPage() {
@@ -26,7 +26,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description={<>Claude Code usage across {settings.org_name || 'your organization'}. Dollar figures are <Estimated className="!text-[14px] !text-ink-2" short />: Claude Code's own cost estimate, not your invoice.</>}
+        description={<>Claude Code usage across {settings.org_name || 'your organization'}. Dollar figures are <Estimated className="!text-[14px] !text-ink-2" short /> from token counts and the price list, not your invoice.</>}
       />
       {ov.error && <div className="mb-6"><ErrorState error={ov.error} onRetry={ov.reload} /></div>}
 
@@ -55,7 +55,7 @@ export function OverviewPage() {
       {noData && (
         <Panel className="mb-6">
           <EmptyState title="No usage yet" action={<LinkButton variant="primary" href={href('/enroll')}>Enroll a device</LinkButton>}>
-            Add developers, then enroll their machines. Usage shows up here within a minute of their first prompt.
+            Add developers, then enroll their machines. Usage shows up here when their first Claude Code turn ends.
           </EmptyState>
         </Panel>
       )}
@@ -114,7 +114,7 @@ export function OverviewPage() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start">
-        <Panel title="Live feed" description="Requests and policy events as they happen" bodyClass="!px-0 !pb-1">
+        <Panel title="Live feed" description="Usage reports (sent when a turn ends) and policy events" bodyClass="!px-0 !pb-1">
           {loading ? <div className="px-5 pb-4"><SkeletonRows rows={6} /></div> : <LiveFeed initial={o?.recent_activity || []} now={now} />}
         </Panel>
         <div className="grid min-w-0 gap-6">
@@ -136,6 +136,7 @@ export function OverviewPage() {
                 empty="No requests today yet."
                 items={(o?.by_model_today || []).map((m) => ({
                   key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req`,
+                  note: m.unknown_price ? <UnknownPrice /> : undefined,
                 }))}
               />
             )}

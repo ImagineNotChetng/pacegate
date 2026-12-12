@@ -13,7 +13,7 @@ const EVENTS: { value: AlertEvent; label: string; hint: string }[] = [
   { value: 'pause', label: 'Paused', hint: 'An admin pauses a developer' },
   { value: 'runaway', label: 'Runaway session', hint: 'One session spends fast' },
 ]
-const ALERT_TYPES = new Set(['warn', 'block', 'pause', 'runaway', 'alert_failed'])
+const ALERT_TYPES_PARAM = 'warn,block,pause,runaway,alert_failed'
 
 function hostOf(url: string) {
   try { return new URL(url).host } catch { return url }
@@ -30,7 +30,7 @@ export function AlertsPage() {
   const [runUsd, setRunUsd] = useState(String(settings.alerts.runaway_usd))
   const [runMin, setRunMin] = useState(String(settings.alerts.runaway_minutes))
   const [savingRun, setSavingRun] = useState(false)
-  const history = useApi<Page<Activity>>('activity?limit=100', ['activity'])
+  const history = useApi<Page<Activity>>(`activity?limit=25&types=${ALERT_TYPES_PARAM}`, ['activity'])
 
   async function saveAlerts(webhooks: Webhook[], extra: Partial<Settings['alerts']> = {}) {
     const s = await api.patch<Settings>('settings', { alerts: { ...settings.alerts, webhooks, ...extra } })
@@ -51,7 +51,7 @@ export function AlertsPage() {
     }
   }
 
-  const alerts = (history.data?.items || []).filter((a) => ALERT_TYPES.has(a.type)).slice(0, 25)
+  const alerts = history.data?.items || []
   const runawayOff = Number(runMin) === 0
 
   return (

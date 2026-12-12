@@ -524,8 +524,8 @@ export function Th({ children, className, align = 'left' }: { children?: ReactNo
     </th>
   )
 }
-export function Td({ children, className, align = 'left' }: { children?: ReactNode; className?: string; align?: 'left' | 'right' }) {
-  return <td className={cx('px-3 py-3 align-middle text-sm first:pl-5 last:pr-5', align === 'right' && 'text-right', className)}>{children}</td>
+export function Td({ children, className, align = 'left', title }: { children?: ReactNode; className?: string; align?: 'left' | 'right'; title?: string }) {
+  return <td title={title} className={cx('px-3 py-3 align-middle text-sm first:pl-5 last:pr-5', align === 'right' && 'text-right', className)}>{children}</td>
 }
 
 /* ---------------- Stat ---------------- */

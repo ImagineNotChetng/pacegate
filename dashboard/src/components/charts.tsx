@@ -227,7 +227,7 @@ function niceTicks(max: number): number[] {
 }
 
 /** Horizontal bar list: magnitude by category, direct-labeled (no legend needed). */
-export function BarList({ items, metric, empty }: { items: { key: string; label: ReactNode; value: number; sub?: ReactNode; color?: string; href?: string }[]; metric: Metric; empty?: ReactNode }) {
+export function BarList({ items, metric, empty }: { items: { key: string; label: ReactNode; value: number; sub?: ReactNode; note?: ReactNode; color?: string; href?: string }[]; metric: Metric; empty?: ReactNode }) {
   const max = Math.max(0, ...items.map((i) => i.value))
   if (!items.length) return <div className="py-6 text-center text-[13px] text-ink-3">{empty ?? 'Nothing yet'}</div>
   return (
@@ -242,6 +242,7 @@ export function BarList({ items, metric, empty }: { items: { key: string; label:
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-track">
               <div className="h-full rounded-full" style={{ width: `${max ? Math.max(2, (i.value / max) * 100) : 0}%`, background: i.color || 'var(--pg-accent)' }} />
             </div>
+            {i.note && <p className="mt-1 text-[11.5px] leading-snug">{i.note}</p>}
           </>
         )
         return (

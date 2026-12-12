@@ -93,7 +93,7 @@ const devices: Device[] = users.filter((u) => u.devices).flatMap((u) =>
   Array.from({ length: u.devices }).map((_, k) => ({
     id: u.id * 10 + k, user_id: u.id, user_name: u.name, hostname: `${u.name.split(' ')[0].toLowerCase()}-${k ? 'linux-ws' : 'mbp'}`, platform: k ? 'linux' : 'darwin',
     os_user: u.name.split(' ')[0].toLowerCase(), claude_version: '2.1.346', pacegate_version: '2.0.0', strict: u.id === 2, fail_mode: (u.id === 2 ? 'closed' : 'open') as 'open' | 'closed',
-    account_email: u.email, created_at: minsAgo(60 * 24 * 30), last_seen_at: u.last_seen_at, last_telemetry_at: u.last_seen_at, revoked_at: null,
+    created_at: minsAgo(60 * 24 * 30), last_seen_at: u.last_seen_at, last_usage_at: u.last_seen_at, revoked_at: null,
   })),
 )
 const codes: EnrollCodeRow[] = [
@@ -284,14 +284,17 @@ export async function mockFetch(method: string, rawPath: string, body: unknown):
     })
     return ok({ bucket: 'day', points: [...map.values()] })
   }
-  if (path === 'usage/extras') {
+  if (path === 'pricing') {
+    const P = (input: number, w: number, w1: number, r: number, o: number) => ({ input, cache_write: w, cache_write_1h: w1, cache_read: r, output: o })
+    return ok({ source: 'mock', checked: '2026-12-12', models: { 'opus-5.5': P(4, 5, 8, 0.2, 20), 'sonnet-4.6': P(3, 3.75, 6, 0.3, 15), 'haiku-4.5': P(1, 1.25, 2, 0.1, 5) },
+      fast_mode: { 'opus-5.5': { input: 8, output: 40 } }, unknown_model: P(15, 18.75, 30, 1.5, 75), web_search_usd_each: 0.01, us_inference_geo_multiplier: 1.1, custom: settings.pricing })
+  }
+  if (path === 'requests') {
     const uid = Number(q.get('user_id'))
-    return ok({ items: uid ? [
-      { day: dayKey(Date.now()), user_id: uid, name: 'claude_code.lines_of_code.count', value: 1840 + uid * 97 },
-      { day: dayKey(Date.now()), user_id: uid, name: 'claude_code.commit.count', value: 31 + uid },
-      { day: dayKey(Date.now()), user_id: uid, name: 'claude_code.pull_request.count', value: 7 + (uid % 4) },
-      { day: dayKey(Date.now()), user_id: uid, name: 'claude_code.session.count', value: 64 + uid * 3 },
-    ] : [] })
+    const l = reqs.filter((r) => !uid || r.user_id === uid).slice(-Number(q.get('limit') || 50)).reverse()
+    return ok({ items: l.map((r, i) => ({ id: i + 1, ts: iso(new Date(r.ts)), event_ts: iso(new Date(r.ts)), user_id: r.user_id, user_name: users.find((u) => u.id === r.user_id)?.name || '', session_id: r.session, model: r.model, usd: r.usd,
+      input_tokens: r.in, output_tokens: r.out, cache_read_tokens: r.cr, cache_creation_tokens: r.cc, cache_creation_1h_tokens: 0, web_search_requests: 0, duration_ms: null,
+      query_source: i % 5 === 1 ? 'subagent' : 'main', price_source: 'builtin' })), next_before: null })
   }
   if (path === 'sessions') {
     const uid = Number(q.get('user_id'))
@@ -308,7 +311,8 @@ export async function mockFetch(method: string, rawPath: string, body: unknown):
   }
   if (path === 'activity') {
     const uid = Number(q.get('user_id'))
-    const l = activity.filter((a) => !uid || a.user_id === uid)
+    const types = q.get('types')?.split(',')
+    const l = activity.filter((a) => (!uid || a.user_id === uid) && (!types || types.includes(a.type)))
     return ok({ items: l.slice(0, Number(q.get('limit') || 50)), next_before: null })
   }
   if (path === 'audit') return ok({ items: audit, next_before: null })

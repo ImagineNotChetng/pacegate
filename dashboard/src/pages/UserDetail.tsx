@@ -3,22 +3,14 @@ import { api, qs } from '../lib/api'
 import { invalidate, useApi, useNow } from '../lib/hooks'
 import { useSession } from '../lib/session'
 import { href, navigate } from '../lib/router'
-import { ago, dateTime, int, modelName, tokens, usd } from '../lib/format'
-import type { Activity, Budget, Device, Metric, Page, Session, Team, TimePoint, UserDetail } from '../lib/types'
+import { UNKNOWN_PRICE_HINT, ago, dateTime, int, modelName, sourceLabel, timeOnly, tokens, usd } from '../lib/format'
+import type { Activity, Budget, Device, Metric, Page, RequestRow, Session, Team, TimePoint, UserDetail } from '../lib/types'
 import { BarList, StackedBars, lastNDays, seriesColor } from '../components/charts'
-import { ActivityRow, BudgetMeter, ModelChips } from '../components/domain'
+import { ActivityRow, BudgetMeter, ModelChips, UnknownPrice } from '../components/domain'
 import { BudgetFormModal, PauseModal, UserFormModal, resumeUser } from '../components/forms'
 import { Icon } from '../components/icons'
 import {
   Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Estimated, Panel, Segmented, Skeleton, SkeletonRows, StateBadge, Tag, Td, Th, useToast, LinkButton } from '../components/ui'
-
-const EXTRA_LABELS: Record<string, string> = {
-  'claude_code.lines_of_code.count': 'Lines changed',
-  'claude_code.commit.count': 'Commits',
-  'claude_code.pull_request.count': 'Pull requests',
-  'claude_code.session.count': 'Sessions',
-  'claude_code.active_time.total': 'Active time',
-}
 
 export function UserDetailPage({ id }: { id: number }) {
   const toast = useToast()
@@ -29,7 +21,6 @@ export function UserDetailPage({ id }: { id: number }) {
   const budgets = useApi<{ items: Budget[] }>('budgets', ['budgets'])
   const [metric, setMetric] = useState<Metric>('usd')
   const ts = useApi<{ points: TimePoint[] }>(`usage/timeseries${qs({ days: 30, user_id: id, group: 'model', bucket: 'day' })}`, [`user:${id}`])
-  const extras = useApi<{ items: { day: string; name: string; value: number }[] }>(`usage/extras${qs({ days: 30, user_id: id })}`, [`user:${id}`])
   const activity = useApi<Page<Activity>>(`activity${qs({ user_id: id, limit: 8 })}`, [`user:${id}`, 'activity'])
   const days = useMemo(() => lastNDays(30, settings.timezone, new Date(now)), [settings.timezone, now])
 
@@ -59,8 +50,6 @@ export function UserDetailPage({ id }: { id: number }) {
   }
 
   const own = new Set((budgets.data?.items || []).filter((b) => b.scope === 'user' && b.subject_id === user.id).map((b) => b.id))
-  const extraTotals = new Map<string, number>()
-  for (const e of extras.data?.items || []) extraTotals.set(e.name, (extraTotals.get(e.name) || 0) + e.value)
 
   return (
     <>
@@ -118,6 +107,8 @@ export function UserDetailPage({ id }: { id: number }) {
           </Panel>
 
           <div className="order-6 min-w-0 xl:order-none"><SessionsPanel userId={user.id} /></div>
+
+          <div className="order-7 min-w-0 xl:order-none"><RequestsPanel userId={user.id} /></div>
         </div>
 
         <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-6">
@@ -151,21 +142,8 @@ export function UserDetailPage({ id }: { id: number }) {
           </Panel>
 
           <Panel title="This month by model" description="Estimated USD" className="order-5 xl:order-none">
-            <BarList metric="usd" empty="No requests this month." items={(user.by_model || []).map((m) => ({ key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req` }))} />
+            <BarList metric="usd" empty="No requests this month." items={(user.by_model || []).map((m) => ({ key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req`, note: m.unknown_price ? <UnknownPrice /> : undefined }))} />
           </Panel>
-
-          {extraTotals.size > 0 && (
-            <Panel title="Output, last 30 days" description="From Claude Code's own metrics" className="order-7 xl:order-none">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-                {[...extraTotals].filter(([k]) => EXTRA_LABELS[k]).map(([k, v]) => (
-                  <div key={k}>
-                    <dt className="text-[12.5px] text-ink-3">{EXTRA_LABELS[k]}</dt>
-                    <dd className="num text-[18px] font-semibold text-ink">{k.includes('active_time') ? `${Math.round(v / 3600)} h` : int(v)}</dd>
-                  </div>
-                ))}
-              </dl>
-            </Panel>
-          )}
 
           <div className="order-8 min-w-0 xl:order-none"><DevicesPanel devices={user.device_list} userId={user.id} now={now} /></div>
 
@@ -304,6 +282,71 @@ function SessionsPanel({ userId }: { userId: number }) {
   )
 }
 
+const SOURCE_TONE: Record<string, 'neutral' | 'accent' | 'warn'> = { main: 'neutral', subagent: 'accent', compact: 'warn' }
+
+/** The latest Claude API responses: model, source (main agent, subagent, compaction), tokens, estimated cost. */
+function RequestsPanel({ userId }: { userId: number }) {
+  const r = useApi<Page<RequestRow>>(`requests${qs({ user_id: userId, limit: 12 })}`, [`user:${userId}`])
+  const items = r.data?.items || []
+  return (
+    <Panel title="Latest requests" description="One row per Claude reply, reported by the hooks when a turn ends" bodyClass="!px-0 !pb-0">
+      {r.loading && !r.data ? <div className="px-5 pb-5"><SkeletonRows rows={4} /></div> : items.length === 0 ? (
+        <p className="px-5 pb-5 text-[13px] text-ink-3">No requests yet.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-line border-t border-line sm:hidden">
+            {items.map((x) => (
+              <li key={x.id} className="px-5 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-ink">
+                    <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: seriesColor(x.model || 'unknown') }} aria-hidden="true" />
+                    <span className="truncate">{modelName(x.model)}</span>
+                  </span>
+                  <span className="num shrink-0 text-[13.5px] font-medium text-ink">{usd(x.usd, { precise: true })}</span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
+                  <span className="num">{timeOnly(x.event_ts || x.ts)}</span>
+                  <Tag tone={SOURCE_TONE[x.query_source] || 'neutral'}>{sourceLabel(x.query_source)}</Tag>
+                  <span className="num">{tokens(x.input_tokens + x.output_tokens + x.cache_read_tokens + x.cache_creation_tokens)} tok</span>
+                  {x.price_source === 'unknown' && <UnknownPrice />}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="relative hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[560px]">
+              <thead className="border-y border-line bg-surface-2/50">
+                <tr><Th>Time</Th><Th>Model</Th><Th>Source</Th><Th align="right">Tokens</Th><Th align="right">Est. USD</Th></tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {items.map((x) => (
+                  <tr key={x.id}>
+                    <Td className="num whitespace-nowrap text-ink-2" title={`${dateTime(x.event_ts || x.ts)}, reported ${dateTime(x.ts)}`}>{timeOnly(x.event_ts || x.ts)}</Td>
+                    <Td className="whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 text-ink">
+                        <span className="h-2 w-2 rounded-[2px]" style={{ background: seriesColor(x.model || 'unknown') }} aria-hidden="true" />{modelName(x.model)}
+                      </span>
+                    </Td>
+                    <Td><Tag tone={SOURCE_TONE[x.query_source] || 'neutral'}>{sourceLabel(x.query_source)}</Tag></Td>
+                    <Td align="right" className="num whitespace-nowrap text-ink-2" title={`input ${int(x.input_tokens)}, output ${int(x.output_tokens)}, cache read ${int(x.cache_read_tokens)}, cache write ${int(x.cache_creation_tokens)}`}>
+                      {tokens(x.input_tokens + x.output_tokens + x.cache_read_tokens + x.cache_creation_tokens)}
+                    </Td>
+                    <Td align="right" className="num whitespace-nowrap font-medium text-ink">
+                      {x.price_source === 'unknown' && <span className="mr-1.5 text-[12px] font-normal text-warn" title={UNKNOWN_PRICE_HINT}>highest rate</span>}
+                      {usd(x.usd, { precise: true })}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="border-t border-line px-5 py-3 text-[12px] text-ink-3">Main is the developer's conversation, Subagent a task Claude delegated, Compaction a conversation summary. Estimated from token counts and the price list.</p>
+        </>
+      )}
+    </Panel>
+  )
+}
+
 function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: number; now: number }) {
   const toast = useToast()
   const [revoking, setRevoking] = useState<Device | null>(null)
@@ -314,7 +357,7 @@ function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: num
       {devices.length === 0 ? <p className="text-[13px] text-ink-3">No device enrolled yet. Usage appears after enrollment.</p> : (
         <ul className="space-y-3">
           {devices.map((d) => {
-            const stale = !d.last_telemetry_at || now - new Date(d.last_telemetry_at).getTime() > 3 * 86400000
+            const stale = !d.last_usage_at || now - new Date(d.last_usage_at).getTime() > 3 * 86400000
             return (
               <li key={d.id} className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -326,9 +369,8 @@ function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: num
                     {platformName(d.platform)}, {d.os_user}{d.claude_version ? `, Claude Code ${d.claude_version}` : ''}
                   </div>
                   <div className={`text-[12px] ${!d.revoked_at && stale ? 'text-warn' : 'text-ink-3'}`}>
-                    {d.last_telemetry_at ? `Last telemetry ${ago(d.last_telemetry_at, now)}` : 'No telemetry received yet'}
+                    {d.last_usage_at ? `Last usage report ${ago(d.last_usage_at, now)}` : 'No usage reported yet'}
                   </div>
-                  {d.account_email && <div className="truncate text-[12px] text-ink-3" title="Seen in Claude Code telemetry">Signed in as {d.account_email}</div>}
                 </div>
                 {!d.revoked_at && <Button size="sm" variant="danger-ghost" onClick={() => setRevoking(d)}>Revoke</Button>}
               </li>
@@ -358,7 +400,7 @@ function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: num
           }
         }}
       >
-        <p>The device token stops working right away. Its telemetry is rejected and its hook follows the fail mode ({revoking?.fail_mode === 'closed' ? 'strict: prompts are blocked' : 'open: prompts are allowed but no longer metered'}).</p>
+        <p>The device token stops working right away. Its usage reports are rejected and its hooks follow the fail mode ({revoking?.fail_mode === 'closed' ? 'strict: prompts are blocked' : 'open: prompts are allowed but no longer metered'}).</p>
       </ConfirmDialog>
     </Panel>
   )

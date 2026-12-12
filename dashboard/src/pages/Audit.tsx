@@ -12,7 +12,7 @@ const ACTION_LABEL: Record<string, string> = {
   'team.create': 'Created team', 'team.update': 'Changed team', 'team.delete': 'Deleted team', 'settings.update': 'Changed settings',
   'device.revoke': 'Revoked device', 'enroll_code.create': 'Generated enrollment code', 'enroll_code.delete': 'Revoked enrollment code',
   'login.success': 'Signed in', 'login.failure': 'Failed sign-in', 'logout': 'Signed out', 'admin.create': 'Added admin', 'admin.delete': 'Removed admin',
-  'admin.password_change': 'Changed password', 'export.requests': 'Exported requests', 'export.daily': 'Exported daily totals', 'export.audit': 'Exported audit log',
+  'admin.password_change': 'Changed password', 'admin.password_reset': 'Reset admin password (server host)', 'export.requests': 'Exported requests', 'export.daily': 'Exported daily totals', 'export.audit': 'Exported audit log',
   'setup.complete': 'Completed setup', 'alerts.test': 'Sent test alert',
 }
 

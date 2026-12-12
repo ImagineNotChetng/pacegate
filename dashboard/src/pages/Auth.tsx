@@ -83,7 +83,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!username || !password}>Sign in</Button>
       </form>
       <p className="mt-6 text-[12.5px] leading-relaxed text-ink-3">
-        Forgot the password? Another admin can remove and re-add your account under Settings, Admins.
+        Forgot the password? Another admin can add you again under Settings, Admins, or run <code className="whitespace-nowrap font-mono text-ink-2">pacegate admin reset-password &lt;username&gt;</code> on the server host for a temporary password.
       </p>
     </AuthFrame>
   )

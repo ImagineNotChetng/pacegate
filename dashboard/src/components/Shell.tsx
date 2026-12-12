@@ -58,7 +58,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1} className="min-h-screen bg-bg mx-auto w-full max-w-[1240px] px-4 pb-16 pt-6 outline-none sm:px-6 lg:px-10 lg:pt-9">
         <LicenseBanner />
         {children}
-        <p className="mt-12 border-t border-line pt-4 text-[12px] text-ink-3">All dollar amounts are estimated (Claude Code cost estimate), not your invoice.</p>
+        <p className="mt-12 border-t border-line pt-4 text-[12px] text-ink-3">All dollar amounts are estimated from token counts and the price list (Anthropic list prices or your custom prices). They are not your invoice.</p>
       </main>
     </div>
   )

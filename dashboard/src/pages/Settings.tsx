@@ -3,9 +3,9 @@ import { api, ApiError, apiUrl } from '../lib/api'
 import { invalidate, useApi } from '../lib/hooks'
 import { useSession } from '../lib/session'
 import { dateOnly, dateTime } from '../lib/format'
-import type { Admin, ModelPrice, Settings } from '../lib/types'
+import type { Admin, ModelPrice, PricingTable, Settings } from '../lib/types'
 import { Icon } from '../components/icons'
-import { Button, ConfirmDialog, Field, Input, PageHeader, Panel, Select, Switch, Textarea, cx, useToast, LinkButton } from '../components/ui'
+import { Button, ConfirmDialog, Field, Input, PageHeader, Panel, Select, Skeleton, Switch, Tag, Textarea, cx, useToast, LinkButton } from '../components/ui'
 
 function tzList(): string[] {
   try {
@@ -173,76 +173,164 @@ function PrivacySection() {
   )
 }
 
-type PriceRow = { key: string; input: string; output: string; cache_read: string; cache_write: string }
-const PRICE_COLS: { k: keyof ModelPrice; l: string }[] = [
-  { k: 'input', l: 'Input' }, { k: 'output', l: 'Output' }, { k: 'cache_read', l: 'Cache read' }, { k: 'cache_write', l: 'Cache write' },
+type PriceKey = 'input' | 'cache_write' | 'cache_write_1h' | 'cache_read' | 'output'
+type PriceRow = { key: string } & Record<PriceKey, string>
+const PRICE_COLS: { k: PriceKey; l: string; short: string }[] = [
+  { k: 'input', l: 'Input', short: 'In' }, { k: 'cache_write', l: 'Cache write 5 min', short: 'Write 5m' },
+  { k: 'cache_write_1h', l: 'Cache write 1 h', short: 'Write 1h' }, { k: 'cache_read', l: 'Cache read', short: 'Read' }, { k: 'output', l: 'Output', short: 'Out' },
 ]
+const emptyRow = (): PriceRow => ({ key: '', input: '', output: '', cache_read: '', cache_write: '', cache_write_1h: '' })
+
+/** "opus-5.5" -> "Opus 5.5" (keys of the built-in price list). */
+function priceKeyName(k: string) {
+  return k.replace(/^([a-z])([a-z]*)-/, (_, a: string, b: string) => `${a.toUpperCase()}${b} `)
+}
+function money(n: number | undefined) {
+  if (n == null) return '–'
+  return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(n < 0.1 ? 3 : 2).replace(/0$/, ''))
+}
 
 function PricingSection() {
   const { settings } = useSession()
   const { save, busy, fields } = useSettingsSave()
+  const table = useApi<PricingTable>('pricing', ['settings'])
   const toRows = (p: Settings['pricing']): PriceRow[] =>
-    Object.entries(p || {}).map(([key, v]) => ({ key, input: String(v.input), output: String(v.output), cache_read: String(v.cache_read), cache_write: String(v.cache_write) }))
+    Object.entries(p || {}).map(([key, v]) => ({
+      key, input: String(v.input ?? ''), output: String(v.output ?? ''), cache_read: String(v.cache_read ?? ''),
+      cache_write: String(v.cache_write ?? ''), cache_write_1h: v.cache_write_1h == null ? '' : String(v.cache_write_1h),
+    }))
   const [custom, setCustom] = useState(settings.pricing !== null)
   const [rows, setRows] = useState<PriceRow[]>(() => (settings.pricing ? toRows(settings.pricing) : []))
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => { setErr(null) }, [rows, custom])
   const original = JSON.stringify(settings.pricing)
 
+  const rowPrice = (r: PriceRow): ModelPrice => {
+    const p: ModelPrice = { input: Number(r.input), output: Number(r.output), cache_read: Number(r.cache_read), cache_write: Number(r.cache_write) }
+    if (r.cache_write_1h.trim() !== '') p.cache_write_1h = Number(r.cache_write_1h)
+    return p
+  }
   function build(): Settings['pricing'] | undefined {
     if (!custom) return null
     const out: Record<string, ModelPrice> = {}
     for (const r of rows) {
       if (!r.key.trim()) { setErr('Every row needs a model name.'); return undefined }
-      const vals = PRICE_COLS.map((c) => Number(r[c.k]))
+      const vals = PRICE_COLS.filter((c) => c.k !== 'cache_write_1h' || r.cache_write_1h.trim() !== '').map((c) => Number(r[c.k]))
       if (vals.some((v) => !(v >= 0) || Number.isNaN(v))) { setErr(`Prices for "${r.key}" must be numbers of 0 or more.`); return undefined }
-      out[r.key.trim().toLowerCase()] = { input: vals[0], output: vals[1], cache_read: vals[2], cache_write: vals[3] }
+      out[r.key.trim().toLowerCase()] = rowPrice(r)
     }
-    if (!Object.keys(out).length) { setErr('Add at least one model, or switch back to Claude Code estimates.'); return undefined }
+    if (!Object.keys(out).length) { setErr('Add at least one model, or turn custom prices off to use the built-in list.'); return undefined }
     return out
   }
-  const draft = custom ? JSON.stringify(Object.fromEntries(rows.map((r) => [r.key.trim().toLowerCase(), { input: Number(r.input), output: Number(r.output), cache_read: Number(r.cache_read), cache_write: Number(r.cache_write) }]))) : 'null'
+  const draft = custom ? JSON.stringify(Object.fromEntries(rows.map((r) => [r.key.trim().toLowerCase(), rowPrice(r)]))) : 'null'
   const dirty = draft !== original
+  const setCell = (i: number, k: keyof PriceRow, v: string) => setRows(rows.map((x, j) => (j === i ? { ...x, [k]: v } : x)))
+  const t = table.data
 
   return (
-    <Panel id="s-pricing" title="Pricing" description="How the estimated USD figures are calculated.">
+    <Panel
+      id="s-pricing"
+      title="Pricing"
+      description="Estimated USD = the token counts the hooks report × a price per million tokens. Pacegate uses Anthropic's list prices unless you set custom prices."
+    >
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); const p = build(); if (p !== undefined) save({ pricing: p }, 'Pricing saved') }} noValidate>
         <Switch
           checked={custom}
-          onChange={(v) => { setCustom(v); if (v && rows.length === 0) setRows([{ key: '', input: '', output: '', cache_read: '', cache_write: '' }]) }}
+          onChange={(v) => { setCustom(v); if (v && rows.length === 0) setRows([emptyRow()]) }}
           label="Use custom prices"
-          description={custom ? 'USD per million tokens. The first row whose name appears in the model id wins.' : "Off: uses Claude Code's own cost estimate (cost_usd) for each request."}
+          description={custom
+            ? 'USD per million tokens, for example negotiated or cloud prices. A row applies to every model id that contains its name; the longest matching name wins. Models without a row keep the list price. An empty 1 h cache write uses the 5 min price.'
+            : 'Off: every request is priced from the list below. Models not in the list are priced at the highest known rate, so they never look free.'}
         />
         {custom && (
-          <div className="relative mt-4 overflow-x-auto">
-            <table className="w-full min-w-[620px]">
-              <thead>
-                <tr className="text-left text-[12px] text-ink-3">
-                  <th className="pb-2 pr-2 font-medium">Model name contains</th>
-                  {PRICE_COLS.map((c) => <th key={c.k} className="pb-2 pr-2 font-medium">{c.l} $/M</th>)}
-                  <th className="pb-2"><span className="sr-only">Remove</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={i}>
-                    <td className="py-1 pr-2"><Input aria-label="Model name" placeholder="sonnet" value={r.key} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))} className="h-8 font-mono text-[13px]" /></td>
-                    {PRICE_COLS.map((c) => (
-                      <td key={c.k} className="py-1 pr-2"><Input aria-label={`${r.key} ${c.l}`} inputMode="decimal" value={r[c.k]} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, [c.k]: e.target.value } : x)))} className="num h-8 w-24 text-[13px]" /></td>
-                    ))}
-                    <td className="py-1"><Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Icon.trash /></Button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <Button size="sm" className="mt-2" icon={<Icon.plus />} onClick={() => setRows([...rows, { key: '', input: '', output: '', cache_read: '', cache_write: '' }])}>Add model</Button>
+          <div className="mt-4">
+            <div className="hidden grid-cols-[minmax(0,1.5fr)_repeat(5,minmax(0,1fr))_32px] gap-2 pb-1.5 text-[12px] font-medium text-ink-3 md:grid">
+              <span>Model name contains</span>
+              {PRICE_COLS.map((c) => <span key={c.k} className="truncate" title={`${c.l}, $ per million tokens`}>{c.l}</span>)}
+              <span className="sr-only">Remove</span>
+            </div>
+            <ul className="space-y-3 md:space-y-1.5">
+              {rows.map((r, i) => (
+                <li key={i} className="grid grid-cols-2 gap-2 rounded-card border border-line p-3 md:grid-cols-[minmax(0,1.5fr)_repeat(5,minmax(0,1fr))_32px] md:items-center md:rounded-none md:border-0 md:p-0">
+                  <label className="col-span-2 md:col-span-1">
+                    <span className="mb-1 block text-[12px] text-ink-3 md:sr-only">Model name contains</span>
+                    <Input aria-label="Model name contains" placeholder="sonnet-4-6" value={r.key} onChange={(e) => setCell(i, 'key', e.target.value)} className="h-8 font-mono text-[13px]" />
+                  </label>
+                  {PRICE_COLS.map((c) => (
+                    <label key={c.k} className="min-w-0">
+                      <span className="mb-1 block text-[12px] text-ink-3 md:sr-only">{c.l} $/M</span>
+                      <Input aria-label={`${r.key || 'Model'} ${c.l}, $ per million tokens`} inputMode="decimal" placeholder={c.k === 'cache_write_1h' ? 'same as 5 min' : ''} value={r[c.k]} onChange={(e) => setCell(i, c.k, e.target.value)} className="num h-8 w-full text-[13px]" />
+                    </label>
+                  ))}
+                  <div className="flex items-end justify-end md:items-center">
+                    <Button size="sm" variant="ghost" aria-label={`Remove ${r.key || 'row'}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Icon.trash /></Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Button size="sm" className="mt-3" icon={<Icon.plus />} onClick={() => setRows([...rows, emptyRow()])}>Add model</Button>
           </div>
         )}
         {(err || fields.pricing) && <p className="mt-3 text-[12.5px] text-block" role="alert">{err || fields.pricing}</p>}
         <SaveRow busy={busy} dirty={dirty}>All dollar figures remain estimates, not your invoice.</SaveRow>
       </form>
+
+      <div className="mt-6 border-t border-line pt-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h3 className="text-sm font-semibold text-ink">Built-in list prices</h3>
+          {t && <span className="text-[12px] text-ink-3">USD per million tokens. Anthropic pricing page, checked {dateOnly(t.checked + 'T12:00:00Z')}</span>}
+        </div>
+        {table.error ? <p className="mt-3 text-[13px] text-block">{table.error.message}</p> : !t ? <div className="mt-3"><Skeleton className="h-40" /></div> : (
+          <>
+            <ul className="mt-3 divide-y divide-line rounded-card border border-line md:hidden">
+              {Object.entries(t.models).map(([k, p]) => (
+                <li key={k} className="px-3 py-2.5">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-[13.5px] font-medium text-ink">{priceKeyName(k)}{overridden(k, settings.pricing) && <Tag tone="accent" className="ml-2">custom</Tag>}</span>
+                    <span className="num text-[12.5px] text-ink-2">{money(p.input)} in · {money(p.output)} out</span>
+                  </div>
+                  <div className="num mt-0.5 text-[12px] text-ink-3">cache write {money(p.cache_write)} / {money(p.cache_write_1h)} (1 h) · read {money(p.cache_read)}</div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 hidden overflow-hidden rounded-card border border-line md:block">
+              <table className="w-full text-[13px]">
+                <thead className="bg-surface-2/60 text-left text-[12px] text-ink-3">
+                  <tr>
+                    <th scope="col" className="px-3 py-2 font-medium">Model</th>
+                    {PRICE_COLS.map((c) => <th key={c.k} scope="col" className="px-3 py-2 text-right font-medium">{c.l}</th>)}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {Object.entries(t.models).map(([k, p]) => (
+                    <tr key={k}>
+                      <td className="px-3 py-1.5 font-medium text-ink">{priceKeyName(k)}{overridden(k, settings.pricing) && <Tag tone="accent" className="ml-2">custom</Tag>}</td>
+                      {PRICE_COLS.map((c) => <td key={c.k} className="num px-3 py-1.5 text-right text-ink-2">{money(p[c.k])}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="mt-3 space-y-1 text-[12.5px] leading-relaxed text-ink-3">
+              <li><span className="text-ink-2">Not in the list:</span> priced at the highest known rate ({money(t.unknown_model.input)} in, {money(t.unknown_model.output)} out) and flagged "price unknown".</li>
+              {Object.entries(t.models).filter(([, p]) => p.over_100k).map(([k, p]) => (
+                <li key={k}><span className="text-ink-2">{priceKeyName(k)} long prompts:</span> above 100k prompt tokens, {money(p.over_100k!.input)} in, {money(p.over_100k!.output)} out.</li>
+              ))}
+              <li><span className="text-ink-2">Fast mode:</span> {Object.entries(t.fast_mode).map(([k, p]) => `${priceKeyName(k)} ${money(p.input)} in, ${money(p.output)} out`).join('; ')}.</li>
+              <li><span className="text-ink-2">US-only inference:</span> {t.us_inference_geo_multiplier}× for 4.6 models and later. <span className="text-ink-2">Web search:</span> {money(t.web_search_usd_each * 1000)} per 1,000 searches.</li>
+            </ul>
+          </>
+        )}
+      </div>
     </Panel>
   )
+}
+
+/** Whether a custom row matches this built-in model ("opus-5.5" is matched by keys such as "opus" or "opus-5-5"). */
+function overridden(key: string, pricing: Settings['pricing']) {
+  if (!pricing) return false
+  const id = `claude-${key.replace('.', '-')}`
+  return Object.keys(pricing).some((k) => k && id.includes(k.toLowerCase()))
 }
 
 function AdminsSection() {

@@ -56,7 +56,7 @@ export function EnrollPage() {
     <>
       <PageHeader
         title="Enroll devices"
-        description="Each developer machine is enrolled once with a single-use code. Enrollment configures Claude Code's official telemetry and hooks; it never reads or stores Claude logins or API keys."
+        description="Each developer machine is enrolled once with a single-use code. Enrollment adds Pacegate's Claude Code hooks to managed settings and nothing else: they check budgets and report token counts from the local session transcript. Pacegate never reads or stores Claude logins or API keys."
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -98,15 +98,16 @@ export function EnrollPage() {
                   <>
                     <CodeBlock code={command} label={os === 'windows' ? 'Administrator PowerShell or Command Prompt' : 'Terminal'} />
                     <p className="text-[12.5px] text-ink-3">
-                      Needs Node.js 22.5 or newer, and admin rights to write Claude Code's managed settings. Add <code className="whitespace-nowrap font-mono text-ink-2">--strict</code> for fail-closed mode (prompts are blocked if the server is unreachable); the developer is told when strict mode is on.
+                      Needs Node.js 22.5 or newer, and admin rights to write Claude Code's managed settings. Optional: <code className="whitespace-nowrap font-mono text-ink-2">--statusline</code> adds the developer's usage to the Claude Code status line; <code className="whitespace-nowrap font-mono text-ink-2">--strict</code> is fail-closed mode (prompts are blocked if the server is unreachable), and the developer is told when it is on.
                     </p>
                   </>
                 ) : (
                   <>
-                    <CodeBlock code={JSON.stringify(result.mdm.managed_settings_json, null, 2)} label="managed-settings.json" wrap={false} />
+                    <CodeBlock code={`${result.commands.mac.replace(/^sudo /, '')} --yes`} label="Jamf, Intune or Kandji script (runs as root; Administrator on Windows)" />
                     <p className="text-[12.5px] text-ink-3">
-                      For Jamf, Intune or Kandji: deploy this as Claude Code's managed settings (macOS <code className="font-mono">/Library/Application Support/ClaudeCode/managed-settings.json</code>, Linux <code className="font-mono">/etc/claude-code/managed-settings.json</code>, Windows <code className="font-mono">C:\Program Files\ClaudeCode\managed-settings.json</code>). Replace the placeholder device token with one from an enrollment per device.
+                      Every machine needs its own code, because the device token is issued at enrollment. Add <code className="whitespace-nowrap font-mono text-ink-2">--statusline</code> for the usage status line. For review, this is everything enrollment merges into Claude Code's managed settings: hook entries only. <code className="font-mono">&lt;NODE&gt;</code> and <code className="font-mono">&lt;PACEGATE_BIN&gt;</code> become absolute paths on each machine.
                     </p>
+                    <CodeBlock code={JSON.stringify(result.mdm.managed_settings_json, null, 2)} label="Hooks added to managed-settings.json" wrap={false} />
                   </>
                 )}
               </div>
@@ -117,7 +118,7 @@ export function EnrollPage() {
             <blockquote className="rounded-card border-l-[3px] border-needle bg-surface-2 px-4 py-3 text-[13.5px] leading-relaxed text-ink">
               {settings.notice}
             </blockquote>
-            <p className="mt-3 text-[12.5px] text-ink-3">Developers can see their own usage, budgets and this notice with <code className="font-mono text-ink-2">pacegate status</code> and in the Claude Code status line. Edit the notice in Settings.</p>
+            <p className="mt-3 text-[12.5px] text-ink-3">Developers can see their own usage, budgets and this notice with <code className="font-mono text-ink-2">pacegate status</code>, and in the Claude Code status line when enrolled with <code className="font-mono text-ink-2">--statusline</code>. Edit the notice in Settings.</p>
             {result && (
               <div className="mt-4">
                 <CodeBlock code={devMessage} label="Ready-to-send message" prose />

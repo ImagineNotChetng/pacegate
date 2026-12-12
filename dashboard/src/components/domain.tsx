@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ago, dateTime, metricShort, modelName, timeOnly, tokens, until, usd, windowElapsed } from '../lib/format'
+import { UNKNOWN_PRICE_HINT, ago, dateTime, metricShort, modelName, timeOnly, tokens, until, usd, windowElapsed } from '../lib/format'
 import { useLiveItems, type LiveItem } from '../lib/live'
 import type { Activity, ActivityType, BudgetState } from '../lib/types'
 import { href } from '../lib/router'
@@ -7,8 +7,7 @@ import { useSession } from '../lib/session'
 import { PaceBar, cx } from './ui'
 import { seriesColor } from './charts'
 
-/** One budget with its pace bar: "$8.20 of $10 today", resets in 5 h. */
-/** Server labels are written for the developer ("Your budget"); admins read "Personal". */
+/** Admin endpoints label personal budgets "Personal"; older servers said "Your budget" (kept as a fallback). */
 export function adminLabel(label: string) {
   return label.replace(/^Your budget\b/, 'Personal')
 }
@@ -96,7 +95,7 @@ export function LiveFeed({ initial, now, userId, max = 10 }: { initial: Activity
     return (
       <div className="px-5 py-10 text-center">
         <p className="text-[14px] font-medium text-ink">Waiting for activity</p>
-        <p className="mx-auto mt-1 max-w-[40ch] text-[13px] text-ink-3">Requests, warnings and blocks appear here the moment an enrolled developer uses Claude Code.</p>
+        <p className="mx-auto mt-1 max-w-[40ch] text-[13px] text-ink-3">Usage appears when an enrolled developer's Claude Code turn ends. Warnings and blocks appear right away.</p>
       </div>
     )
   }
@@ -111,6 +110,7 @@ export function LiveFeed({ initial, now, userId, max = 10 }: { initial: Activity
             <div className="min-w-0 flex-1 text-[13px]">
               <a className="font-medium text-ink hover:text-accent hover:underline" href={href(`/users/${it.data.user_id}`)}>{it.data.user_name}</a>
               <span className="text-ink-2"> used {modelName(it.data.model)}</span>
+              {it.data.price_source === 'unknown' && <span className="text-warn" title={UNKNOWN_PRICE_HINT}> (price unknown)</span>}
             </div>
             <span className="num shrink-0 text-[13px] text-ink">{usd(it.data.usd, { precise: true })}</span>
             <span className="num hidden w-20 shrink-0 text-right text-[12px] text-ink-3 sm:block">{tokens(it.data.tokens)} tok</span>
@@ -121,6 +121,11 @@ export function LiveFeed({ initial, now, userId, max = 10 }: { initial: Activity
       {seeded.map((a) => <ActivityRow key={`s${a.id}`} a={a} now={now} />)}
     </ul>
   )
+}
+
+/** Hint for models missing from the price list (price_source "unknown"). */
+export function UnknownPrice() {
+  return <span className="text-warn" title={UNKNOWN_PRICE_HINT}>Price unknown, priced at the highest rate</span>
 }
 
 export function ModelChips({ models, empty = 'All models' }: { models: string[] | null; empty?: string }) {

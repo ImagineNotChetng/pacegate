@@ -20,11 +20,25 @@ export interface Webhook {
 }
 export type AlertEvent = 'warn' | 'block' | 'pause' | 'runaway'
 
+/** USD per million tokens. cache_write = 5-minute cache write; cache_write_1h defaults to cache_write. */
 export interface ModelPrice {
   input: number
   output: number
   cache_read: number
   cache_write: number
+  cache_write_1h?: number
+}
+
+/** GET /api/pricing */
+export interface PricingTable {
+  source: string
+  checked: string
+  models: Record<string, ModelPrice & { over_100k?: ModelPrice }>
+  fast_mode: Record<string, { input: number; output: number }>
+  unknown_model: ModelPrice
+  web_search_usd_each: number
+  us_inference_geo_multiplier: number
+  custom: Record<string, Partial<ModelPrice>> | null
 }
 
 export interface Settings {
@@ -112,10 +126,10 @@ export interface Device {
   pacegate_version: string | null
   strict: boolean
   fail_mode: 'open' | 'closed'
-  account_email: string | null
   created_at: string
   last_seen_at: string | null
-  last_telemetry_at: string | null
+  /** Last usage report from the device's hooks (arrives when a turn ends). */
+  last_usage_at: string | null
   revoked_at: string | null
 }
 
@@ -124,6 +138,33 @@ export interface ModelSlice {
   usd: number
   tokens: number
   requests: number
+  /** Model not in the price list: cost estimated at the highest known rate. */
+  unknown_price?: boolean
+}
+
+export type PriceSource = 'builtin' | 'custom' | 'unknown'
+
+/** One Claude API response (GET /api/requests). */
+export interface RequestRow {
+  id: number
+  /** When the server received the report (budget time). */
+  ts: string
+  /** When Claude Code wrote the reply (from the transcript). */
+  event_ts: string | null
+  user_id: number
+  user_name: string
+  session_id: string | null
+  model: string | null
+  usd: number
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_creation_tokens: number
+  cache_creation_1h_tokens: number
+  web_search_requests: number
+  duration_ms: null
+  query_source: string
+  price_source: PriceSource
 }
 
 export interface UserDetail extends User {
@@ -185,7 +226,7 @@ export interface EnrollCode {
   code: string
   expires_at: string
   commands: { mac: string; linux: string; windows: string }
-  mdm: { managed_settings_json: unknown }
+  mdm: { note?: string; managed_settings_json: unknown }
 }
 
 export interface EnrollCodeRow {
@@ -223,4 +264,5 @@ export interface LiveRequest {
   tokens: number
   input_tokens: number
   output_tokens: number
+  price_source?: PriceSource
 }
