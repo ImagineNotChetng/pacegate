@@ -1,0 +1,100 @@
+// `pacegate doctor`: explain what is (not) working on this machine.
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { loadConfig } from './hook.js';
+import { request } from './client.js';
+import { configPath, installedPgDir, layout, managedDir, cacheDir } from './paths.js';
+import { isPacegateCommand } from '../shared/managed-block.js';
+import { detectClaudeVersion, versionAtLeast } from './enroll.js';
+
+const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+
+export async function runDoctor(argv = [], { log = console.log } = {}) {
+  const results = [];
+  const add = (level, title, detail = '') => results.push({ level, title, detail });
+  const pg = installedPgDir();
+  const L = layout(pg ? join(pg, '..') : managedDir());
+  const cfg = loadConfig();
+
+  add('info', `Node ${process.version} at ${process.execPath}`);
+  if (!cfg) {
+    add('fail', 'Not enrolled', `No config at ${configPath()}. Run: sudo npx -y pacegate@2 enroll <server-url> <code>`);
+  } else {
+    add('ok', `Enrolled as ${cfg.user?.name} (${cfg.org_name}), device ${cfg.device_id}, ${cfg.strict ? 'strict (fail closed)' : 'guardrail (fail open)'}`);
+    if (!existsSync(cfg.node_path)) add('fail', `Node used by the hooks is missing: ${cfg.node_path}`, 'Re-run enroll with the current Node (hooks fail open while this is broken, or block in strict mode).');
+    else add('ok', `Hook runtime: ${cfg.node_path}`);
+  }
+
+  // managed settings file
+  const ms = readJson(L.managedSettings);
+  if (!ms) add(cfg ? 'fail' : 'info', `No readable ${L.managedSettings}`);
+  else {
+    const hookEvents = Object.entries(ms.hooks || {}).filter(([, gs]) => (gs || []).some((g) => (g.hooks || []).some((h) => isPacegateCommand(h.command, null)))).map(([e]) => e);
+    add(hookEvents.length ? 'ok' : 'fail', `Managed hooks: ${hookEvents.join(', ') || 'none'}`);
+    add(isPacegateCommand(ms.statusLine?.command, null) ? 'ok' : 'warn', `Managed statusLine ${isPacegateCommand(ms.statusLine?.command, null) ? 'is Pacegate' : 'is not Pacegate'}`);
+    const ep = ms.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
+    add(cfg && ep === cfg.server_url ? 'ok' : 'fail', `Telemetry endpoint in managed settings: ${ep || 'not set'}`);
+    if (ms.allowManagedHooksOnly) add('info', 'allowManagedHooksOnly is on: only managed hooks run (yours from Pacegate are managed).');
+  }
+
+  // other managed sources that can shadow ours
+  if (existsSync(L.dropInDir)) {
+    const files = readdirSync(L.dropInDir).filter((f) => f.endsWith('.json'));
+    if (files.length) add('info', `Drop-in managed settings present: ${files.join(', ')}`, 'They merge with managed-settings.json; check they do not set hooks/statusLine/OTEL_* differently.');
+  }
+  if (process.platform === 'darwin') {
+    for (const p of ['/Library/Managed Preferences/com.anthropic.claudecode.plist']) {
+      if (existsSync(p)) add('warn', `MDM profile found (${p})`, 'MDM-managed settings rank above managed-settings.json. Under the default "first-wins" behaviour your MDM hooks/statusLine win; deploy Pacegate through the MDM profile or set managedSourcesBehavior to "merge".');
+    }
+  }
+  const remote = readJson(join(homedir(), '.claude', 'remote-settings.json'));
+  if (remote && Object.keys(remote).length) {
+    const shadow = ['hooks', 'statusLine', 'availableModels'].filter((k) => remote[k] !== undefined);
+    const otel = remote.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
+    add('warn', 'claude.ai server-managed settings are active for this account',
+      [
+        'They rank above this machine\'s managed-settings.json.',
+        shadow.length ? `They define ${shadow.join(', ')}: with the default "first-wins" behaviour Pacegate's ${shadow.join('/')} are ignored. Ask the claude.ai admin to set managedSourcesBehavior: "merge", or paste Pacegate's hooks into the console.` : 'Hooks/statusLine are not set there, so Pacegate\'s apply.',
+        otel && (!cfg || otel !== cfg.server_url) ? `They send telemetry to ${otel}; env values from the console win per variable, so usage will NOT reach Pacegate. Remove the console OTEL endpoint or forward that collector to Pacegate.` : '',
+        remote.managedSourcesBehavior ? `managedSourcesBehavior = ${remote.managedSourcesBehavior}` : '',
+      ].filter(Boolean).join(' '));
+  }
+
+  // server
+  if (cfg) {
+    const h = await request('GET', `${cfg.server_url}/healthz`, { timeoutMs: 3000 });
+    add(h.ok ? 'ok' : 'fail', `Server ${cfg.server_url}: ${h.ok ? `up (${h.json.version}, ${h.ms} ms)` : `unreachable (${h.error || `HTTP ${h.status}`})`}`);
+    if (h.ok) {
+      const me = await request('GET', `${cfg.server_url}/api/v1/me`, { token: cfg.device_token, timeoutMs: 3000 });
+      if (!me.ok) add('fail', `Device token rejected: ${me.json?.message || me.error || me.status}`, 'Ask your admin for a new enroll code.');
+      else {
+        const t = me.json.device?.last_telemetry_at;
+        add(t ? 'ok' : 'warn', t ? `Last telemetry received ${t}` : 'The server has not received telemetry from this device yet', t ? '' : 'Start Claude Code and send a prompt, then re-run doctor (logs export every 5 s).');
+      }
+    }
+    // hook latency
+    const bin = join(L.app, 'bin', 'pacegate.js');
+    if (existsSync(bin)) {
+      const t0 = Date.now();
+      const r = spawnSync(cfg.node_path || process.execPath, [bin, 'hook', 'tool'], { input: '{"session_id":"doctor","tool_name":"Read"}', encoding: 'utf8', timeout: 5000 });
+      const ms = Date.now() - t0;
+      add(r.status === 0 && ms < 2000 ? 'ok' : 'warn', `Hook round trip (PreToolUse): ${ms} ms, exit ${r.status}`);
+    }
+    const cache = join(cacheDir(), 'state.json');
+    if (existsSync(cache)) add('info', `Decision cache: ${cache} (updated ${statSync(cache).mtime.toISOString()})`);
+  }
+
+  const cv = detectClaudeVersion();
+  if (!cv) add('warn', 'Claude Code not found on PATH');
+  else {
+    add(versionAtLeast(cv, '2.1.295') ? 'ok' : 'warn', `Claude Code ${cv}`, versionAtLeast(cv, '2.1.295') ? '' : 'Update to >= 2.1.295 for onFailure (strict mode) and >= 2.1.251 for model-switch rules.');
+  }
+
+  const sym = { ok: 'OK  ', warn: 'WARN', fail: 'FAIL', info: 'INFO' };
+  if (argv.includes('--json')) log(JSON.stringify(results, null, 2));
+  else for (const r of results) log(`${sym[r.level]} ${r.title}${r.detail ? `\n       ${r.detail}` : ''}`);
+  if (results.some((r) => r.level === 'fail')) process.exitCode = 1;
+  return results;
+}
