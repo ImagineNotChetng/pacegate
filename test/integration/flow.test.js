@@ -130,7 +130,8 @@ test('decide: allow -> warn -> block, pause, tool decisions, model rules', async
 
   // pause
   await admin.post(`/api/users/${d.userId}/pause`, { message: 'Back Monday' });
-  r = await decide(d.token, { event: 'tool', session_id: 's1' });
+  r = await decide(d.token, { event: 'tool', session_id: 's1', tool_name: 'Bash' }); // unknown keys (old pre-release hooks) are ignored
+  assert.equal(r.status, 200);
   assert.equal(r.json.tool_decision, 'block');
   assert.match(r.json.tool_reason, /Message: Back Monday\. Stop and tell the user\.$/, 'admin text without a period gets one');
   await admin.post(`/api/users/${d.userId}/pause`, { message: 'Back Monday!' });

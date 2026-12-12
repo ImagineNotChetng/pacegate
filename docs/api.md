@@ -1,6 +1,6 @@
 # HTTP API
 
-The dashboard is built on this API, and you can script against it too: export data, create developers and budgets, pause someone from a chat bot. It is served by `pacegate server` on the same origin as the dashboard.
+The dashboard is built on this API, and you can script against it too: export data, create developers and budgets, pause someone from a chat bot. It is served by `pacegate server` on the same origin as the dashboard. The dashboard's `index.html` is sent with `Cache-Control: no-cache` and an `ETag`; hashed files under `/assets/` are cached as immutable.
 
 Status: 2.0. Endpoints under `/api/v1/` are used by the CLI on developer machines and change only with a major version.
 
@@ -276,13 +276,14 @@ An unknown, used or expired code gets 400 `invalid_code`.
   "status": "active", "budgets": [BudgetState], "allowed_models": ["sonnet", "haiku"],
   "fail_mode": "open", "notice": "...", "collect_project": false,
   "statusline": "$10.50 / $10.00 today · 26% week (est.)",
-  "ttl_s": 15, "server_time": "..."
+  "timezone": "Europe/Berlin", "ttl_s": 20, "server_time": "..."
 }
 ```
 
 - `event`: `prompt`, `tool`, `model_switch` or `session_start`.
 - `decision` (`allow`, `warn` or `block`) is for this event. `tool_decision` says whether tool calls should continue: only a pause, a hard budget or a disallowed session model stops them.
 - `project` (the working folder's name) is stored only when project collection is on.
+- `timezone` is the organization's timezone (budget windows and reset times use it). `ttl_s` is how long the tool hook reuses this reply for the same session (20 seconds).
 
 **`GET /api/v1/me`**: used by `pacegate status`, `pacegate doctor` and the status line. Returns the same fields as `decide` (with `decision` reflecting what the next prompt would get, without model rules), plus `pause_message`, `user: {"id", "name", "team"}`, `org_name`, `timezone`, `usage: {"day", "week", "month"}` and `device: {"id", "created_at", "last_usage_at"}`. It updates the device's last-seen time; no activity is recorded.
 
