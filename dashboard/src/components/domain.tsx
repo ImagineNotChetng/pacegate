@@ -1,0 +1,122 @@
+import { useCallback, useState } from 'react'
+import { ago, dateTime, metricShort, modelName, timeOnly, tokens, until, usd, windowElapsed } from '../lib/format'
+import { useLiveItems, type LiveItem } from '../lib/live'
+import type { Activity, ActivityType, BudgetState } from '../lib/types'
+import { href } from '../lib/router'
+import { PaceBar, cx } from './ui'
+import { seriesColor } from './charts'
+
+/** One budget with its pace bar: "$8.20 of $10 today", resets in 5 h. */
+export function BudgetMeter({ b, now = Date.now(), compact }: { b: BudgetState; now?: number; compact?: boolean }) {
+  const elapsed = windowElapsed(b.window_start, b.resets_at, now)
+  const tone = b.state === 'block' ? 'text-block' : b.state === 'warn' ? 'text-warn' : 'text-ink-2'
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline justify-between gap-3 text-[13px]">
+        <span className="min-w-0 truncate text-ink-2" title={b.label}>{b.label}</span>
+        <span className="num shrink-0">
+          <span className={cx('font-medium', b.state === 'ok' ? 'text-ink' : tone)}>{metricShort(b.metric, b.used)}</span>
+          <span className="text-ink-3"> / {metricShort(b.metric, b.limit)}</span>
+        </span>
+      </div>
+      <div className="mt-1.5">
+        <PaceBar pct={b.pct} warnPct={b.warn_pct ?? 80} elapsed={elapsed} state={b.state} size={compact ? 'sm' : 'md'} label={b.label} />
+      </div>
+      {!compact && (
+        <div className="num mt-1 flex justify-between text-[11.5px] text-ink-3">
+          <span className={tone}>{Math.round(b.pct)}% used{!b.hard && ' (soft)'}</span>
+          <span>resets in {until(b.resets_at, now)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const activityMeta: Record<ActivityType, { label: string; tone: string }> = {
+  block: { label: 'Blocked', tone: 'bg-block' },
+  warn: { label: 'Warning', tone: 'bg-warn-bar' },
+  pause: { label: 'Paused', tone: 'bg-paused' },
+  resume: { label: 'Resumed', tone: 'bg-ok' },
+  enroll: { label: 'Enrolled', tone: 'bg-accent' },
+  revoke: { label: 'Revoked', tone: 'bg-paused' },
+  model_denied: { label: 'Model denied', tone: 'bg-warn-bar' },
+  runaway: { label: 'Runaway session', tone: 'bg-block' },
+  alert_failed: { label: 'Alert failed', tone: 'bg-block' },
+}
+
+export function ActivityRow({ a, now, fresh }: { a: Activity; now: number; fresh?: boolean }) {
+  const m = activityMeta[a.type] || { label: a.type, tone: 'bg-ink-3' }
+  return (
+    <li className={cx('flex gap-3 px-5 py-2.5', fresh && 'live-new')}>
+      <span className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-full', m.tone)} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2 text-[13px]">
+          <span className="font-medium text-ink">{m.label}</span>
+          {a.user_name && a.user_id ? (
+            <a className="text-ink-2 hover:text-accent hover:underline" href={href(`/users/${a.user_id}`)}>{a.user_name}</a>
+          ) : a.user_name ? <span className="text-ink-2">{a.user_name}</span> : null}
+        </div>
+        <p className="mt-0.5 break-words text-[13px] text-ink-2">{a.message}</p>
+      </div>
+      <time className="num shrink-0 text-[12px] text-ink-3" dateTime={a.ts} title={dateTime(a.ts)}>{ago(a.ts, now)}</time>
+    </li>
+  )
+}
+
+/** Live feed: seeded with recent activity, then grows from /api/live (requests + activity). */
+export function LiveFeed({ initial, now, userId, max = 40 }: { initial: Activity[]; now: number; userId?: number; max?: number }) {
+  const [items, setItems] = useState<LiveItem[]>([])
+  const onItem = useCallback(
+    (it: LiveItem) => {
+      if (userId && it.data.user_id !== userId) return
+      setItems((l) => [it, ...l].slice(0, max))
+    },
+    [userId, max],
+  )
+  useLiveItems(onItem)
+
+  const seeded = initial.filter((a) => !items.some((i) => i.kind === 'activity' && i.data.id === a.id))
+  if (!items.length && !seeded.length) {
+    return (
+      <div className="px-5 py-10 text-center">
+        <p className="text-[14px] font-medium text-ink">Waiting for activity</p>
+        <p className="mx-auto mt-1 max-w-[40ch] text-[13px] text-ink-3">Requests, warnings and blocks appear here the moment an enrolled developer uses Claude Code.</p>
+      </div>
+    )
+  }
+  return (
+    <ul className="divide-y divide-line" aria-live="polite" aria-relevant="additions">
+      {items.map((it) =>
+        it.kind === 'activity' ? (
+          <ActivityRow key={it.key} a={it.data} now={now} fresh />
+        ) : (
+          <li key={it.key} className="live-new flex items-center gap-3 px-5 py-2.5">
+            <span className="h-2 w-2 shrink-0 rounded-[3px]" style={{ background: seriesColor(it.data.model) }} aria-hidden="true" />
+            <div className="min-w-0 flex-1 text-[13px]">
+              <a className="font-medium text-ink hover:text-accent hover:underline" href={href(`/users/${it.data.user_id}`)}>{it.data.user_name}</a>
+              <span className="text-ink-2"> used {modelName(it.data.model)}</span>
+            </div>
+            <span className="num shrink-0 text-[13px] text-ink">{usd(it.data.usd, { precise: true })}</span>
+            <span className="num hidden w-20 shrink-0 text-right text-[12px] text-ink-3 sm:block">{tokens(it.data.tokens)} tok</span>
+            <time className="num hidden w-16 shrink-0 text-right text-[12px] text-ink-3 sm:block" dateTime={it.data.ts}>{timeOnly(it.data.ts)}</time>
+          </li>
+        ),
+      )}
+      {seeded.map((a) => <ActivityRow key={`s${a.id}`} a={a} now={now} />)}
+    </ul>
+  )
+}
+
+export function ModelChips({ models, empty = 'All models' }: { models: string[] | null; empty?: string }) {
+  if (models === null) return <span className="text-[13px] text-ink-3">{empty}</span>
+  if (models.length === 0) return <span className="text-[13px] font-medium text-block">No models</span>
+  return (
+    <span className="flex flex-wrap gap-1">
+      {models.map((m) => (
+        <span key={m} className="inline-flex h-[22px] items-center rounded-[6px] bg-surface-2 px-2 text-[12px] font-medium capitalize text-ink-2">{m}</span>
+      ))}
+    </span>
+  )
+}
+
+export const MODEL_FAMILIES = ['opus', 'sonnet', 'haiku'] as const

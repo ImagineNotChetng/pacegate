@@ -1,0 +1,358 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api, qs } from '../lib/api'
+import { invalidate, useApi, useNow } from '../lib/hooks'
+import { useSession } from '../lib/session'
+import { href, navigate } from '../lib/router'
+import { ago, dateTime, int, modelName, tokens, usd } from '../lib/format'
+import type { Activity, Budget, Device, Metric, Page, Session, Team, TimePoint, UserDetail } from '../lib/types'
+import { BarList, StackedBars, lastNDays, seriesColor } from '../components/charts'
+import { ActivityRow, BudgetMeter, ModelChips } from '../components/domain'
+import { BudgetFormModal, PauseModal, UserFormModal, resumeUser } from '../components/forms'
+import { Icon } from '../components/icons'
+import {
+  Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Estimated, Panel, Segmented, Skeleton, SkeletonRows, StateBadge, Tag, Td, Th, useToast,
+} from '../components/ui'
+
+const EXTRA_LABELS: Record<string, string> = {
+  'claude_code.lines_of_code.count': 'Lines changed',
+  'claude_code.commit.count': 'Commits',
+  'claude_code.pull_request.count': 'Pull requests',
+  'claude_code.session.count': 'Sessions',
+  'claude_code.active_time.total': 'Active time',
+}
+
+export function UserDetailPage({ id }: { id: number }) {
+  const toast = useToast()
+  const now = useNow(30000)
+  const { settings } = useSession()
+  const u = useApi<UserDetail>(`users/${id}`, [`user:${id}`, 'users'])
+  const teams = useApi<{ items: Team[] }>('teams', ['teams'])
+  const budgets = useApi<{ items: Budget[] }>('budgets', ['budgets'])
+  const [metric, setMetric] = useState<Metric>('usd')
+  const ts = useApi<{ points: TimePoint[] }>(`usage/timeseries${qs({ days: 30, user_id: id, group: 'model', bucket: 'day' })}`, [`user:${id}`])
+  const extras = useApi<{ items: { day: string; name: string; value: number }[] }>(`usage/extras${qs({ days: 30, user_id: id })}`, [`user:${id}`])
+  const activity = useApi<Page<Activity>>(`activity${qs({ user_id: id, limit: 8 })}`, [`user:${id}`, 'activity'])
+  const days = useMemo(() => lastNDays(30, settings.timezone, new Date(now)), [settings.timezone, now])
+
+  const [editing, setEditing] = useState(false)
+  const [pausing, setPausing] = useState(false)
+  const [budgetEdit, setBudgetEdit] = useState<Budget | null | undefined>(undefined)
+  const [deleting, setDeleting] = useState(false)
+  const [delBusy, setDelBusy] = useState(false)
+
+  if (u.error) {
+    return (
+      <div className="py-10">
+        <BackLink />
+        {u.error.status === 404 ? <EmptyState title="Developer not found">They may have been deleted.</EmptyState> : <ErrorState error={u.error} onRetry={u.reload} />}
+      </div>
+    )
+  }
+  const user = u.data
+  if (!user) {
+    return (
+      <div>
+        <BackLink />
+        <div className="mb-6 flex items-center gap-4"><Skeleton className="h-14 w-14 rounded-full" /><div className="space-y-2"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-32" /></div></div>
+        <Panel><SkeletonRows rows={6} /></Panel>
+      </div>
+    )
+  }
+
+  const own = new Set((budgets.data?.items || []).filter((b) => b.scope === 'user' && b.subject_id === user.id).map((b) => b.id))
+  const extraTotals = new Map<string, number>()
+  for (const e of extras.data?.items || []) extraTotals.set(e.name, (extraTotals.get(e.name) || 0) + e.value)
+
+  return (
+    <>
+      <BackLink />
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
+          <Avatar name={user.name} size={52} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="truncate font-display text-[26px] font-semibold tracking-[-0.02em] text-ink">{user.name}</h1>
+              <StateBadge state={user.state} />
+            </div>
+            <p className="mt-0.5 truncate text-sm text-ink-2">
+              {[user.email, user.team_name ? `Team ${user.team_name}` : 'No team', user.last_seen_at ? `seen ${ago(user.last_seen_at, now)}` : 'not seen yet'].filter(Boolean).join(', ')}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {user.status === 'paused'
+            ? <Button variant="primary" icon={<Icon.play />} onClick={() => resumeUser(user, toast)}>Resume</Button>
+            : <Button icon={<Icon.pause />} onClick={() => setPausing(true)}>Pause</Button>}
+          <Button icon={<Icon.edit />} onClick={() => setEditing(true)}>Edit</Button>
+          <a href={href(`/enroll?user=${user.id}`)}><Button icon={<Icon.enroll />}>Enroll a device</Button></a>
+        </div>
+      </div>
+
+      {user.status === 'paused' && (
+        <div className="mb-6 rounded-panel border border-line bg-paused-soft px-4 py-3 text-sm text-ink">
+          <span className="font-semibold">Paused{user.paused_at ? ` ${ago(user.paused_at, now)}` : ''}.</span>{' '}
+          {user.pause_message ? <>They see: <q className="text-ink-2">{user.pause_message}</q></> : 'They see the default pause message.'}
+        </div>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-6">
+          <section aria-label="Usage summary" className="grid overflow-hidden rounded-panel border border-line bg-surface shadow-card sm:grid-cols-3">
+            {(['day', 'week', 'month'] as const).map((p, i) => (
+              <div key={p} className={`min-w-0 px-5 py-4 ${i ? 'border-t border-line sm:border-l sm:border-t-0' : ''}`}>
+                <div className="text-[13px] text-ink-2">{p === 'day' ? 'Today' : p === 'week' ? 'This week' : 'This month'}</div>
+                <div className="num mt-1 font-display text-[24px] font-semibold tracking-[-0.02em] text-ink">{usd(user.usage[p].usd)}</div>
+                <div className="num text-[12.5px] text-ink-3">{tokens(user.usage[p].tokens)} tokens, {int(user.usage[p].requests)} req</div>
+              </div>
+            ))}
+          </section>
+
+          <Panel
+            title="Daily usage by model"
+            description={<>Last 30 days. <Estimated short /></>}
+            actions={<Segmented size="sm" label="Metric" value={metric} onChange={setMetric} options={[{ value: 'usd', label: 'USD' }, { value: 'tokens', label: 'Tokens' }]} />}
+          >
+            {ts.loading && !ts.data ? <Skeleton className="h-[220px]" /> : ts.error ? <ErrorState error={ts.error} onRetry={ts.reload} /> : (
+              <StackedBars points={ts.data?.points || []} days={days} metric={metric} group="model" caption={`${user.name}: daily usage by model`} />
+            )}
+          </Panel>
+
+          <SessionsPanel userId={user.id} />
+        </div>
+
+        <div className="grid min-w-0 content-start gap-6">
+          <Panel
+            title="Budgets"
+            description="Every budget that applies, tightest first"
+            actions={<Button size="sm" icon={<Icon.plus />} onClick={() => setBudgetEdit(null)}>Add</Button>}
+          >
+            {user.budgets.length === 0 ? (
+              <p className="py-4 text-[13px] text-ink-3">No budget applies. Usage is metered but never limited.</p>
+            ) : (
+              <ul className="space-y-4">
+                {[...user.budgets].sort((a, b) => b.pct - a.pct).map((b) => (
+                  <li key={b.id}>
+                    <BudgetMeter b={b} now={now} />
+                    <div className="mt-1 flex items-center gap-2">
+                      <Tag className="!h-5 !text-[11px]">{b.scope === 'user' ? 'Personal' : b.scope === 'team' ? 'Team' : 'Organization'}</Tag>
+                      {own.has(b.id) && (
+                        <button type="button" className="text-[12px] font-medium text-accent hover:underline" onClick={() => setBudgetEdit(budgets.data!.items.find((x) => x.id === b.id) || null)}>Edit</button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel title="Model rule">
+            <ModelChips models={user.effective_models} />
+            <p className="mt-2 text-[12.5px] text-ink-3">
+              {user.allowed_models === null ? (user.team_name ? `Inherited from team ${user.team_name}.` : 'No rule: every model is allowed.') : 'Set on this developer.'}
+            </p>
+          </Panel>
+
+          <Panel title="This month by model">
+            <BarList metric="usd" empty="No requests this month." items={(user.by_model || []).map((m) => ({ key: m.model, label: modelName(m.model), value: m.usd, color: seriesColor(m.model), sub: `${int(m.requests)} req` }))} />
+          </Panel>
+
+          {extraTotals.size > 0 && (
+            <Panel title="Output, last 30 days" description="From Claude Code's own metrics">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                {[...extraTotals].filter(([k]) => EXTRA_LABELS[k]).map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-[12.5px] text-ink-3">{EXTRA_LABELS[k]}</dt>
+                    <dd className="num text-[18px] font-semibold text-ink">{k.includes('active_time') ? `${Math.round(v / 3600)} h` : int(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Panel>
+          )}
+
+          <DevicesPanel devices={user.device_list} userId={user.id} now={now} />
+
+          <Panel title="Recent events" bodyClass="!px-0 !pb-1">
+            {(activity.data?.items || []).length === 0 ? <p className="px-5 pb-4 text-[13px] text-ink-3">No warnings, blocks or pauses.</p> : (
+              <ul className="divide-y divide-line">{activity.data!.items.map((a) => <ActivityRow key={a.id} a={a} now={now} />)}</ul>
+            )}
+          </Panel>
+
+          <Panel title="Delete developer" className="border-block/30">
+            <p className="text-[13px] text-ink-2">Erases {user.name} and all their data: requests, sessions, devices and events. Their devices stop reporting. The audit log keeps only the name.</p>
+            <Button className="mt-3" variant="danger-ghost" icon={<Icon.trash />} onClick={() => setDeleting(true)}>Delete developer and data</Button>
+          </Panel>
+        </div>
+      </div>
+
+      <UserFormModal open={editing} onClose={() => setEditing(false)} user={user} teams={teams.data?.items || []} />
+      <PauseModal open={pausing} onClose={() => setPausing(false)} user={user} />
+      <BudgetFormModal
+        open={budgetEdit !== undefined}
+        onClose={() => setBudgetEdit(undefined)}
+        budget={budgetEdit}
+        preset={{ scope: 'user', subject_id: user.id }}
+        users={[{ id: user.id, name: user.name }]}
+        teams={teams.data?.items || []}
+      />
+      <ConfirmDialog
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        title={`Delete ${user.name}?`}
+        confirmLabel="Delete permanently"
+        danger
+        loading={delBusy}
+        requireText={user.name}
+        onConfirm={async () => {
+          setDelBusy(true)
+          try {
+            await api.del(`users/${user.id}`)
+            toast.ok(`${user.name} and their data were deleted`)
+            invalidate('users', 'usage')
+            navigate('/users')
+          } catch (e) {
+            toast.error((e as Error).message)
+          } finally {
+            setDelBusy(false)
+          }
+        }}
+      >
+        <p>This cannot be undone. All usage history for this developer is erased now, not at the end of the retention period.</p>
+      </ConfirmDialog>
+    </>
+  )
+}
+
+function BackLink() {
+  return (
+    <a href={href('/users')} className="mb-4 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
+      <Icon.back /> Developers
+    </a>
+  )
+}
+
+function SessionsPanel({ userId }: { userId: number }) {
+  const { settings } = useSession()
+  const first = useApi<Page<Session>>(`sessions${qs({ user_id: userId, limit: 10 })}`, [`user:${userId}`])
+  const [more, setMore] = useState<Session[]>([])
+  const [cursor, setCursor] = useState<string | number | null | undefined>(undefined)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setMore([]); setCursor(undefined) }, [first.data])
+  const items = [...(first.data?.items || []), ...more]
+  const next = cursor === undefined ? first.data?.next_before : cursor
+  return (
+    <Panel title="Sessions" description={settings.collect_project ? 'Project names are collected (Settings, Privacy).' : 'Project names are not collected.'} bodyClass="!px-0 !pb-0">
+      {first.loading && !first.data ? <div className="px-5 pb-5"><SkeletonRows rows={4} /></div> : items.length === 0 ? (
+        <p className="px-5 pb-5 text-[13px] text-ink-3">No sessions yet.</p>
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[560px]">
+              <thead className="border-y border-line bg-surface-2/50">
+                <tr><Th>Started</Th><Th>Duration</Th>{settings.collect_project && <Th>Project</Th>}<Th>Models</Th><Th align="right">Requests</Th><Th align="right">Estimated</Th></tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {items.map((s) => {
+                  const mins = Math.max(1, Math.round((new Date(s.last_at).getTime() - new Date(s.first_at).getTime()) / 60000))
+                  return (
+                    <tr key={s.id}>
+                      <Td className="whitespace-nowrap text-ink-2">{dateTime(s.first_at)}</Td>
+                      <Td className="num whitespace-nowrap text-ink-2">{mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}</Td>
+                      {settings.collect_project && <Td className="max-w-[160px] truncate text-ink">{s.project || '–'}</Td>}
+                      <Td>
+                        <span className="flex flex-wrap gap-x-2 gap-y-0.5">
+                          {s.models.map((m) => (
+                            <span key={m} className="inline-flex items-center gap-1 whitespace-nowrap text-[12.5px] text-ink-2">
+                              <span className="h-2 w-2 rounded-[2px]" style={{ background: seriesColor(m) }} aria-hidden="true" />{modelName(m)}
+                            </span>
+                          ))}
+                        </span>
+                      </Td>
+                      <Td align="right" className="num text-ink-2">{int(s.requests)}</Td>
+                      <Td align="right" className="num font-medium text-ink">{usd(s.usd)}</Td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {next != null && (
+            <div className="border-t border-line px-5 py-3">
+              <Button size="sm" loading={busy} onClick={async () => {
+                setBusy(true)
+                try {
+                  const p = await api.get<Page<Session>>(`sessions${qs({ user_id: userId, limit: 20, before: next })}`)
+                  setMore((m) => [...m, ...p.items])
+                  setCursor(p.next_before)
+                } finally { setBusy(false) }
+              }}>Show older sessions</Button>
+            </div>
+          )}
+        </>
+      )}
+    </Panel>
+  )
+}
+
+function DevicesPanel({ devices, userId, now }: { devices: Device[]; userId: number; now: number }) {
+  const toast = useToast()
+  const [revoking, setRevoking] = useState<Device | null>(null)
+  const [busy, setBusy] = useState(false)
+  const active = devices.filter((d) => !d.revoked_at)
+  return (
+    <Panel title="Devices" description={`${active.length} enrolled`} actions={<a href={href(`/enroll?user=${userId}`)}><Button size="sm" icon={<Icon.plus />}>Enroll</Button></a>}>
+      {devices.length === 0 ? <p className="text-[13px] text-ink-3">No device enrolled yet. Usage appears after enrollment.</p> : (
+        <ul className="space-y-3">
+          {devices.map((d) => {
+            const stale = !d.last_telemetry_at || now - new Date(d.last_telemetry_at).getTime() > 3 * 86400000
+            return (
+              <li key={d.id} className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-[13.5px] font-medium text-ink">{d.hostname}</span>
+                    {d.revoked_at ? <Tag tone="block">Revoked</Tag> : d.strict ? <Tag tone="accent">Strict</Tag> : null}
+                  </div>
+                  <div className="text-[12px] text-ink-3">
+                    {platformName(d.platform)}, {d.os_user}{d.claude_version ? `, Claude Code ${d.claude_version}` : ''}
+                  </div>
+                  <div className={`text-[12px] ${!d.revoked_at && stale ? 'text-warn' : 'text-ink-3'}`}>
+                    {d.last_telemetry_at ? `Last telemetry ${ago(d.last_telemetry_at, now)}` : 'No telemetry received yet'}
+                  </div>
+                  {d.account_email && <div className="truncate text-[12px] text-ink-3" title="Seen in Claude Code telemetry">Signed in as {d.account_email}</div>}
+                </div>
+                {!d.revoked_at && <Button size="sm" variant="danger-ghost" onClick={() => setRevoking(d)}>Revoke</Button>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={!!revoking}
+        onClose={() => setRevoking(null)}
+        title={`Revoke ${revoking?.hostname}?`}
+        confirmLabel="Revoke device"
+        danger
+        loading={busy}
+        onConfirm={async () => {
+          if (!revoking) return
+          setBusy(true)
+          try {
+            await api.del(`devices/${revoking.id}`)
+            toast.ok('Device revoked')
+            invalidate(`user:${userId}`)
+            setRevoking(null)
+          } catch (e) {
+            toast.error((e as Error).message)
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <p>The device token stops working right away. Its telemetry is rejected and its hook follows the fail mode ({revoking?.fail_mode === 'closed' ? 'strict: prompts are blocked' : 'open: prompts are allowed but no longer metered'}).</p>
+      </ConfirmDialog>
+    </Panel>
+  )
+}
+
+export function platformName(p: string) {
+  return p === 'darwin' ? 'macOS' : p === 'win32' ? 'Windows' : p === 'linux' ? 'Linux' : p
+}
