@@ -44,22 +44,32 @@ export async function runDoctor(argv = [], { log = console.log } = {}) {
     const files = readdirSync(L.dropInDir).filter((f) => f.endsWith('.json'));
     if (files.length) add('info', `Drop-in managed settings present: ${files.join(', ')}`, 'They merge with managed-settings.json; check they do not set hooks/statusLine/OTEL_* differently.');
   }
+  // Precedence: server-managed (claude.ai) > MDM > managed-settings file. Under the default "first-wins", Claude Code
+  // uses only the highest-ranked source that delivers ANY policy key; the others are ignored as a whole, except a few
+  // cross-source keys such as env (merged per variable, higher source wins). https://code.claude.com/docs/en/managed-settings
+  const CONTROL = new Set(['managedSourcesBehavior', 'wslInheritsWindowsSettings']);
+  const hasPolicy = (o) => !!o && Object.keys(o).some((k) => !CONTROL.has(k));
+  const higher = [];
+  const remote = readJson(join(homedir(), '.claude', 'remote-settings.json'));
+  if (hasPolicy(remote)) higher.push({ name: 'claude.ai server-managed settings', s: remote });
   if (process.platform === 'darwin') {
     for (const p of ['/Library/Managed Preferences/com.anthropic.claudecode.plist']) {
-      if (existsSync(p)) add('warn', `MDM profile found (${p})`, 'MDM-managed settings rank above managed-settings.json. Under the default "first-wins" behaviour your MDM hooks/statusLine win; deploy Pacegate through the MDM profile or set managedSourcesBehavior to "merge".');
+      if (existsSync(p)) higher.push({ name: `MDM profile (${p})`, s: null });
     }
   }
-  const remote = readJson(join(homedir(), '.claude', 'remote-settings.json'));
-  if (remote && Object.keys(remote).length) {
-    const shadow = ['hooks', 'statusLine', 'availableModels'].filter((k) => remote[k] !== undefined);
-    const otel = remote.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
-    add('warn', 'claude.ai server-managed settings are active for this account',
-      [
-        'They rank above this machine\'s managed-settings.json.',
-        shadow.length ? `They define ${shadow.join(', ')}: with the default "first-wins" behaviour Pacegate's ${shadow.join('/')} are ignored. Ask the claude.ai admin to set managedSourcesBehavior: "merge", or paste Pacegate's hooks into the console.` : 'Hooks/statusLine are not set there, so Pacegate\'s apply.',
-        otel && (!cfg || otel !== cfg.server_url) ? `They send telemetry to ${otel}; env values from the console win per variable, so usage will NOT reach Pacegate. Remove the console OTEL endpoint or forward that collector to Pacegate.` : '',
-        remote.managedSourcesBehavior ? `managedSourcesBehavior = ${remote.managedSourcesBehavior}` : '',
-      ].filter(Boolean).join(' '));
+  for (const h of higher) {
+    const merge = h.s?.managedSourcesBehavior === 'merge';
+    const otel = h.s?.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
+    if (merge) add('ok', `${h.name} present with managedSourcesBehavior "merge": Pacegate's hooks and status line still apply`);
+    else {
+      add('fail', `${h.name} outrank this machine's managed-settings.json`,
+        'Under the default "first-wins" behaviour Claude Code then ignores the managed settings FILE (Pacegate\'s hooks and status line) completely. '
+        + 'Fix: set managedSourcesBehavior to "merge" in that higher source, or deploy Pacegate\'s hooks/statusLine through it.');
+    }
+    if (otel && (!cfg || otel !== cfg.server_url)) {
+      add('fail', `${h.name} send telemetry to ${otel}`, 'env merges per variable and the higher source wins, so usage does NOT reach Pacegate. Remove that OTEL endpoint there, or forward that collector\'s Claude Code logs to Pacegate.');
+    }
+    if (!h.s) add('info', 'Could not read the MDM profile contents; check it for hooks, statusLine and OTEL_* values.');
   }
 
   // server

@@ -2,7 +2,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { layout, managedDir } from './paths.js';
-import { readJsonFile, writeJsonAtomic, requireAdmin, parseArgs } from './enroll.js';
+import { readJsonFile, writeJsonAtomic, requireAdmin, parseArgs, removeShim } from './enroll.js';
 import { unmergeManaged } from './managed-settings.js';
 
 export async function runUninstall(argv, { log = console.log } = {}) {
@@ -24,6 +24,7 @@ export async function runUninstall(argv, { log = console.log } = {}) {
     else writeJsonAtomic(L.managedSettings, restored, 0o644);
   }
   rmSync(L.pg, { recursive: true, force: true });
+  if (manifest?.shim) removeShim(manifest.shim);
   log(`Pacegate removed from this machine. ${current ? `Restored ${L.managedSettings}.` : ''}
 Ask your admin to revoke this device in the Pacegate dashboard (Devices). The per-user cache can be deleted from your user cache folder (pacegate).`);
   return { removed: true };

@@ -17,6 +17,7 @@ ADMIN_PASSWORD='choose-a-long-password' npx pacegate server --port 8787
 sudo npx -y pacegate@2 enroll https://pacegate.example.com PG-XXXX-...   --yes
 pacegate status    # the developer's own usage, budgets and what is monitored
 pacegate doctor    # diagnose the install
+# (enroll puts a `pacegate` command in /usr/local/bin on macOS/Linux; elsewhere use `npx -y pacegate@2 status`)
 ```
 
 Usage is metered from Claude Code's built-in OpenTelemetry export (estimated cost, tokens, model). Budgets are enforced with Claude Code hooks. It is a guardrail, not a security boundary: local administrators can change managed settings.

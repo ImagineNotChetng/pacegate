@@ -100,6 +100,25 @@ export function installApp(appDir) {
   cpSync(join(PKG_ROOT, 'package.json'), join(appDir, 'package.json'));
 }
 
+export const SHIM_PATH = '/usr/local/bin/pacegate';
+const SHIM_MARK = '# Installed by pacegate enroll';
+
+/** Put `pacegate` on PATH (macOS/Linux) so developers can run `pacegate status`. Never overwrites a foreign file. */
+export function installShim(nodePath, binPath, shimPath = SHIM_PATH) {
+  if (process.platform === 'win32') return null;
+  try {
+    if (existsSync(shimPath) && !readFileSync(shimPath, 'utf8').includes(SHIM_MARK)) return null;
+    mkdirSync(dirname(shimPath), { recursive: true });
+    writeFileSync(shimPath, `#!/bin/sh\n${SHIM_MARK}\nexec "${nodePath}" "${binPath}" "$@"\n`, { mode: 0o755 });
+    chmodSync(shimPath, 0o755);
+    return shimPath;
+  } catch { return null; }
+}
+
+export function removeShim(shimPath) {
+  try { if (shimPath && readFileSync(shimPath, 'utf8').includes(SHIM_MARK)) rmSync(shimPath); } catch { /* gone */ }
+}
+
 export async function runEnroll(argv, { log = console.log } = {}) {
   const opts = parseArgs(argv);
   const [serverArg, code] = opts.positional;
@@ -175,6 +194,7 @@ What this does:
   }
   const { settings, manifest } = mergeManaged(existing, block, L.bin, prevManifest);
   manifest.installed_at = config.installed_at;
+  if (!opts.managedDir) manifest.shim = installShim(nodePath, L.bin) || manifest.shim || null;
   manifest.managed_settings = L.managedSettings;
   writeJsonAtomic(L.managedSettings, settings, 0o644);
   writeJsonAtomic(L.manifest, manifest, 0o644);
@@ -184,7 +204,7 @@ Enrolled as "${reg.user?.name}" (${reg.org_name}). Device id ${reg.device_id}.
 
 Notice for the developer: ${reg.notice}
 
-Claude Code picks this up at its next start. Check with: pacegate doctor
+Claude Code picks this up at its next start. Check with: ${manifest.shim ? 'pacegate doctor' : `"${nodePath}" "${L.bin}" doctor`}
 If your organization also uses claude.ai server-managed settings, see "pacegate doctor": they take precedence over this file.`);
   if (manifest.statusline_prev) log('Your existing status line is kept: Pacegate shows its segment after it.');
   return { config, settings, manifest };

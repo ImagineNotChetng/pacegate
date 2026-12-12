@@ -22,8 +22,10 @@ jobs:
       - run: npm test
       - name: Build dashboard (skipped when dashboard/ is absent)
         run: node scripts/build-dashboard.js
-      - name: Pack (dry run)
-        run: npm pack --dry-run
+      - name: Pack (dry run); the dashboard build must ship when present
+        run: |
+          npm pack --dry-run --json > pack.json
+          if [ -f dashboard/package.json ]; then grep -q '"dashboard/dist/index.html"' pack.json; fi
 
   docker:
     runs-on: ubuntu-latest

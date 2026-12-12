@@ -179,6 +179,47 @@ test('enroll: needs admin rights, refuses another OTLP collector, --yes required
   } finally { t3.cleanup(); }
 });
 
+test('doctor --json reports the install, server-managed shadowing, and hook latency', async () => {
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  let r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
+  let res = JSON.parse(r.stdout);
+  const find = (re) => res.find((x) => re.test(x.title));
+  assert.equal(find(/^Enrolled as Hooky/).level, 'ok');
+  assert.equal(find(/^Managed hooks:/).level, 'ok');
+  assert.equal(find(/^Telemetry endpoint/).level, 'ok');
+  assert.match(find(/^Server /).title, /up/);
+  assert.equal(find(/^Last telemetry received/).level, 'ok');
+  assert.match(find(/^Hook round trip/).title, /exit 0/);
+  writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp.example' }, companyAnnouncements: ['x'] }));
+  r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
+  res = JSON.parse(r.stdout);
+  assert.equal(r.code, 1);
+  assert.equal(find(/server-managed settings outrank/).level, 'fail');
+  assert.equal(find(/send telemetry to https:\/\/otel\.corp\.example/).level, 'fail');
+  writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ managedSourcesBehavior: 'merge', companyAnnouncements: ['x'] }));
+  r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
+  res = JSON.parse(r.stdout);
+  assert.equal(find(/managedSourcesBehavior "merge"/).level, 'ok');
+  writeFileSync(join(home, '.claude', 'remote-settings.json'), '{}');
+});
+
+test('PATH shim is written once and never overwrites a foreign file', async () => {
+  const { installShim, removeShim } = await import('../../src/cli/enroll.js');
+  const t4 = tmp();
+  try {
+    const shim = join(t4.dir, 'bin', 'pacegate');
+    assert.equal(installShim('/usr/bin/node', '/x/pacegate.js', shim), shim);
+    assert.match(readFileSync(shim, 'utf8'), /exec "\/usr\/bin\/node" "\/x\/pacegate.js" "\$@"/);
+    assert.equal(statSync(shim).mode & 0o777, 0o755);
+    removeShim(shim);
+    assert.ok(!existsSync(shim));
+    writeFileSync(shim, '#!/bin/sh\necho someone else');
+    assert.equal(installShim('/usr/bin/node', '/x/pacegate.js', shim), null);
+    removeShim(shim);
+    assert.ok(existsSync(shim), 'foreign file kept');
+  } finally { t4.cleanup(); }
+});
+
 test('uninstall restores the original managed settings and removes the runtime', async () => {
   await runUninstall(['--yes', '--managed-dir', managed], { log: () => {} });
   assert.deepEqual(JSON.parse(readFileSync(join(managed, 'managed-settings.json'), 'utf8')), original);

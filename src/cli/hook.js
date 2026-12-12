@@ -108,7 +108,7 @@ export function fallback(kind, cfg, cache, why, now = Date.now()) {
   if (mode === 'closed') {
     if (last && last.decision !== 'block' && age < CLOSED_GRACE_MS) return { decision: last.decision === 'warn' ? 'warn' : 'allow', reason: last.decision === 'warn' ? last.reason : '' };
     if (kind === 'session-start') return { decision: 'allow', reason: `Pacegate: cannot reach ${cfg.server_url} (${why}). Prompts are blocked until it is reachable (strict mode).` };
-    return { decision: 'block', reason: `Pacegate: cannot reach your usage server (${why}) and this machine is in strict mode, so Claude Code is blocked. Check your network or ask your admin. Run \`pacegate doctor\` for details.` };
+    return { decision: 'block', reason: `Pacegate: cannot reach your usage server (${why}) and this machine is in strict mode, so Claude Code is blocked. Check your network or ask your admin. Run \`pacegate doctor\` (or \`npx -y pacegate@2 doctor\`) for details.` };
   }
   return { decision: 'allow', reason: '' };
 }

@@ -12,7 +12,7 @@ export const DEFAULT_SETTINGS = {
   collect_project: false,
   pricing: null,
   alerts: { webhooks: [], runaway_usd: 20, runaway_minutes: 30 },
-  notice: 'Your organization monitors Claude Code usage metadata (estimated cost, tokens, model, session counts) with Pacegate. No prompt text or file contents are collected. Run `pacegate status` to see your own usage.',
+  notice: 'Your organization monitors Claude Code usage metadata (estimated cost, tokens, model, session counts) with Pacegate. No prompt text or file contents are collected. Run `pacegate status` (or `npx -y pacegate@2 status`) to see your own usage.',
   licensed_confirmed_at: null,
   server_url: null,
 };

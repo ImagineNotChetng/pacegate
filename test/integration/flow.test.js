@@ -197,6 +197,25 @@ test('overview, users list, timeseries, sessions, requests, CSV export, audit', 
   for (const a of ['setup.complete', 'user.create', 'budget.create', 'user.pause', 'export.requests']) assert.ok(actions.includes(a), a);
 });
 
+test('timeseries puts usage on the org-local day in a half-hour timezone', async () => {
+  const k = await startApp();
+  try {
+    const a = await adminClient(k, 'Asia/Kolkata');
+    const d = await enrolledUser(k, a, { name: 'Kol' });
+    const { windowRange, dayKey } = await import('../../src/shared/windows.js');
+    const yStart = windowRange('day', new Date(), 'Asia/Kolkata').start.getTime() - 86400_000; // yesterday 00:00 IST
+    const ins = (ts, m) => k.db.run('INSERT INTO requests(ts, user_id, device_id, usd_micros) VALUES (?,?,?,?)', ts, d.userId, d.deviceId, m);
+    ins(yStart - 15 * 60_000, 1_000_000); // 23:45 IST the day before yesterday
+    ins(yStart + 5 * 60_000, 2_000_000);  // 00:05 IST yesterday
+    const ts = await a.get('/api/usage/timeseries?days=7');
+    const byDay = Object.fromEntries(ts.json.points.map((p) => [p.t, p.usd]));
+    assert.equal(byDay[dayKey(new Date(yStart - 15 * 60_000), 'Asia/Kolkata')], 1);
+    assert.equal(byDay[dayKey(new Date(yStart + 5 * 60_000), 'Asia/Kolkata')], 2);
+    const csv = await a.get('/api/export/daily.csv');
+    assert.match(csv.text, new RegExp(`${dayKey(new Date(yStart - 15 * 60_000), 'Asia/Kolkata')},Kol,,1\\.000000`));
+  } finally { await k.close(); }
+});
+
 test('CSV cells are protected against formula injection', async () => {
   const d = await enrolledUser(app, admin, { name: '=HYPERLINK("http://evil")' });
   await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 0.01 }));

@@ -76,12 +76,13 @@ export default function register(r, ctx) {
     if (query.user_id) { where.push('r.user_id = ?'); params.push(Number(query.user_id)); }
     if (query.team_id) { where.push('u.team_id = ?'); params.push(Number(query.team_id)); }
     const keyCol = group === 'model' ? 'r.model' : group === 'user' ? 'u.name' : "''";
-    // Aggregate per hour in SQL, then fold hours into org-local days in JS (tz-correct, incl. half-hour offsets).
-    const rows = db.all(`SELECT (r.ts / 3600000) AS h, ${keyCol} AS k, SUM(r.usd_micros) AS m, SUM(r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_creation_tokens) AS tokens, COUNT(*) AS requests
+    // Aggregate per 15 min in SQL, then fold into org-local days/hours in JS. Every real UTC offset is a multiple
+    // of 15 min, so a bucket never straddles local midnight (half-hour zones like Asia/Kolkata stay exact).
+    const rows = db.all(`SELECT (r.ts / 900000) AS h, ${keyCol} AS k, SUM(r.usd_micros) AS m, SUM(r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_creation_tokens) AS tokens, COUNT(*) AS requests
       FROM requests r JOIN users u ON u.id = r.user_id WHERE ${where.join(' AND ')} GROUP BY h, k ORDER BY h`, ...params);
     const map = new Map();
     for (const x of rows) {
-      const t = bucket === 'hour' ? new Date(x.h * 3600_000).toISOString() : dayKey(new Date(x.h * 3600_000 + 1800_000), z);
+      const t = bucket === 'hour' ? new Date(Math.floor(x.h / 4) * 3600_000).toISOString() : dayKey(new Date(x.h * 900_000), z);
       const key = `${t}|${x.k ?? ''}`;
       const p = map.get(key) || { t, key: group === 'none' ? null : (x.k ?? 'unknown'), m: 0, tokens: 0, requests: 0 };
       p.m += x.m; p.tokens += x.tokens; p.requests += x.requests;
@@ -168,11 +169,11 @@ export default function register(r, ctx) {
     const { fromMs, toMs } = range(query);
     const z = tz();
     audit(ctx, req, admin, 'export.daily', null, { from: query.from || null, to: query.to || null });
-    const rows = db.all(`SELECT (r.ts / 3600000) AS h, u.name, t.name AS team, SUM(r.usd_micros) AS m, SUM(r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_creation_tokens) AS tokens, COUNT(*) AS requests
+    const rows = db.all(`SELECT (r.ts / 900000) AS h, u.name, t.name AS team, SUM(r.usd_micros) AS m, SUM(r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_creation_tokens) AS tokens, COUNT(*) AS requests
       FROM requests r JOIN users u ON u.id = r.user_id LEFT JOIN teams t ON t.id = u.team_id WHERE r.ts >= ? AND r.ts < ? GROUP BY h, r.user_id ORDER BY h`, fromMs, toMs);
     const map = new Map();
     for (const x of rows) {
-      const day = dayKey(new Date(x.h * 3600_000 + 1800_000), z);
+      const day = dayKey(new Date(x.h * 900_000), z);
       const k = `${day}|${x.name}`;
       const p = map.get(k) || { day, name: x.name, team: x.team, m: 0, tokens: 0, requests: 0 };
       p.m += x.m; p.tokens += x.tokens; p.requests += x.requests; map.set(k, p);
