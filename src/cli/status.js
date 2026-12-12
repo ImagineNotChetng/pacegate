@@ -3,6 +3,7 @@ import { loadConfig, readCache, writeCache } from './hook.js';
 import { request } from './client.js';
 import { formatUsd, formatAmount } from '../shared/money.js';
 import { configPath } from './paths.js';
+import { fmtReset } from '../shared/windows.js';
 
 function bar(pct, width = 20) {
   const n = Math.max(0, Math.min(width, Math.round((pct / 100) * width)));
@@ -35,7 +36,7 @@ export async function runStatus(argv = [], { log = console.log } = {}) {
   if (!me.budgets?.length) lines.push('  none');
   for (const b of me.budgets || []) {
     const pair = b.metric === 'usd' ? `${formatUsd(b.used)} / ${formatUsd(b.limit)}` : `${formatAmount('tokens', b.used)} / ${formatAmount('tokens', b.limit)}`;
-    lines.push(`  ${bar(b.pct)} ${String(Math.round(b.pct)).padStart(3)}%  ${b.label}  ${pair}${b.hard ? '' : ' (soft)'}  resets ${new Date(b.resets_at).toLocaleString()}`);
+    lines.push(`  ${bar(b.pct)} ${String(Math.round(b.pct)).padStart(3)}%  ${b.label}  ${pair}${b.hard ? '' : ' (soft)'}  resets ${me.timezone ? fmtReset(b.resets_at, me.timezone) : new Date(b.resets_at).toLocaleString()}`);
   }
   lines.push('', `Models: ${me.allowed_models ? me.allowed_models.join(', ') || 'none' : 'all allowed'}`);
   lines.push(`If the server is unreachable: ${cfg.strict || me.fail_mode === 'closed' ? 'prompts are BLOCKED (strict mode)' : 'Claude Code keeps working (guardrail mode)'}`);

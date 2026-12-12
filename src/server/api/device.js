@@ -55,7 +55,6 @@ export default function register(r, ctx) {
       session_id: { type: 'string', nullable: true, maxLen: 100 },
       model: { type: 'string', nullable: true, maxLen: 120 },
       to_model: { type: 'string', nullable: true, maxLen: 120 },
-      tool_name: { type: 'string', nullable: true, maxLen: 100 },
       project: { type: 'string', nullable: true, maxLen: 200 },
     }, body);
     const now = new Date();

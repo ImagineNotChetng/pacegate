@@ -5,16 +5,22 @@ One package, one command: `pacegate`. Node.js 22.5 or later.
 ```
 pacegate server [--port 8787] [--host 0.0.0.0] [--data ./data]   run the server
 pacegate admin reset-password <username> [--data ./data]         (server host) set a new temporary admin password
-pacegate demo-seed [--data ./data] [--password <pw>]             fill an EMPTY database with fictional demo data
-pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes]
+pacegate demo-seed [--data ./data] [--username admin] [--password <pw>]
+                                                                 fill an EMPTY database with fictional demo data
+pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes] [--managed-dir <dir>]
                                                                  enroll this machine (admin rights)
-pacegate status                                                  your usage, budgets and what is monitored
-pacegate doctor                                                  diagnose the install
-pacegate uninstall [--yes]                                       remove Pacegate from this machine (admin rights)
+pacegate status [--json]                                         your usage, budgets and what is monitored
+pacegate doctor [--json]                                         diagnose the install
+pacegate uninstall [--yes] [--managed-dir <dir>]                 remove Pacegate from this machine (admin rights;
+                                                                 --yes is required without a terminal)
 pacegate hook <session-start|prompt|tool|model-switch|usage>    (internal) Claude Code hook
 pacegate usage-flush [transcript.jsonl...]                       (internal) report new usage from transcripts
 pacegate statusline                                              (internal) Claude Code status line
+pacegate refresh                                                 (internal) refresh the status line cache
 pacegate --version
+
+--managed-dir <dir>  write to <dir> instead of the system managed settings folder (testing; no admin rights
+                     needed, no /usr/local/bin/pacegate; Claude Code does not read it unless it is the real folder)
 ```
 
 How to run it:
@@ -83,6 +89,7 @@ Enrolls this machine for the developer the code was generated for. Needs admin r
 | `--yes`, `-y` | Skip the confirmation prompt. Without a terminal and without `--yes`, enrollment is cancelled. |
 | `--strict` | Fail closed on this machine: prompts are blocked when the server can't be reached (after a 5-minute grace period), and the prompt, tool and model-switch hooks get `"onFailure": "block"`. |
 | `--statusline` | Add Pacegate's status line segment. An existing managed status line keeps running first. |
+| `--managed-dir <dir>` | For testing: write to `<dir>` instead of the system managed settings folder. No admin rights needed and no `/usr/local/bin/pacegate`. Claude Code only reads the real folder. |
 
 - `<server-url>` must be `http://` or `https://`. Plain `http` to anything other than `localhost` prints a warning.
 - `<code>` is the enrollment code from the dashboard (`PG-` followed by groups of letters and digits). It is single use and expires 24 hours after it was generated.
@@ -106,8 +113,8 @@ Your usage (estimated from token counts at list prices):
   month       $61.40      21.0M tokens     801 requests
 
 Budgets:
-  [######--------------]  32%  Your budget · $10.00/day  $3.20 / $10.00  resets 12/13/2026, 12:00:00 AM
-  [#######-------------]  37%  Team Platform · $50.00/week each  $18.75 / $50.00 (soft)  resets 12/14/2026, 12:00:00 AM
+  [######--------------]  32%  Your budget · $10.00/day  $3.20 / $10.00  resets Sun, Dec 13, 00:00 (Europe/Berlin)
+  [#######-------------]  37%  Team Platform · $50.00/week each  $18.75 / $50.00 (soft)  resets Mon, Dec 14, 00:00 (Europe/Berlin)
 
 Models: sonnet, haiku
 If the server is unreachable: Claude Code keeps working (guardrail mode)
@@ -120,7 +127,7 @@ What your organization sees:
 
 - `Status` is `ok`, `near a limit`, `LIMIT REACHED` or `PAUSED by your admin` (with the admin's message).
 - `(soft)` marks a budget that only warns.
-- Reset times are shown in this machine's local time.
+- Reset times are shown in your organization's timezone (the one budgets use, set in the dashboard), labelled with it, the same as in block messages.
 - If the server can't be reached, it says so and shows the last known state.
 - `--json` prints the raw server reply (the `GET /api/v1/me` shape in [api.md](api.md)).
 
@@ -150,7 +157,9 @@ Exit status: 1 if any line is FAIL, otherwise 0.
 
 ### `pacegate uninstall`
 
-Removes Pacegate from this machine. Needs admin rights. In a terminal it asks for confirmation unless `--yes` is given; without a terminal (scripts, MDM) it proceeds without asking.
+Removes Pacegate from this machine. Needs admin rights. In a terminal it asks for confirmation unless `--yes` is given. Without a terminal (scripts, MDM) it changes nothing unless `--yes` is given, the same as `enroll`. `--managed-dir <dir>` works as for `enroll`.
+
+Exit status: 0 when removed or not installed; 1 when cancelled or without admin rights.
 
 - Removes only Pacegate's hook entries (and its status line, putting back the previous one) from the managed settings file. Other settings are kept.
 - Deletes the `pacegate/` folder and the `/usr/local/bin/pacegate` script.
@@ -172,6 +181,7 @@ Claude Code runs these through the hooks. You don't need to run them yourself.
 | `pacegate hook usage` | `Stop`, `SubagentStop`, `PreCompact`, `SessionEnd` | Starts `usage-flush` in the background and exits at once without output |
 | `pacegate usage-flush [files]` | the usage hook | Reads new lines from the given session transcripts (and the session's subagent and model-call logs), queues the usage records and sends them to the server |
 | `pacegate statusline` | Claude Code status line (with `--statusline`) | Prints `$3.20 / $10.00 today · 68% week (est.)` from the local cache, never waiting for the network |
+| `pacegate refresh` | the status line | Fetches the developer's current state from the server in the background and updates the local cache |
 
 The hooks are designed never to break Claude Code: an internal error makes them exit 0 without output. In strict mode, a server that can't be reached blocks the prompt instead.
 

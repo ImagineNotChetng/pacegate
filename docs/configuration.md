@@ -2,7 +2,7 @@
 
 Almost everything is configured in the dashboard. Each setting below also lists its API field (see [api.md](api.md)). Server start-up options (port, data directory, proxy trust, metrics) are in [install.md](install.md#npm--nodejs).
 
-Changes reach developer machines within about 15 seconds. Hooks keep a short-lived cache, and the prompt hook always asks the server.
+Changes apply to the next prompt on every developer machine: the prompt hook always asks the server. Tool calls in a turn that is already running use a local cache for up to 20 seconds, and the status line refreshes every 30 seconds.
 
 - [Budgets](#budgets)
 - [Teams](#teams)

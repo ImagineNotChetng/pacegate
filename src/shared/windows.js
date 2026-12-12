@@ -76,3 +76,10 @@ export function dayKey(date, tz = 'UTC') {
 }
 
 export const PERIODS = ['day', 'week', 'month'];
+
+/** A reset time in the org's timezone, labelled with it: "Sat, Dec 13, 00:00 (Europe/Berlin)". Used by block messages and `pacegate status`. */
+export function fmtReset(iso, tz = 'UTC') {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)) + ` (${tz})`;
+  } catch { return iso; }
+}

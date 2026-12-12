@@ -45,6 +45,8 @@ Everything. There is no in-place upgrade and no data migration. See [docs/migrat
 - **Single-use, expiring enrollment codes** and per-device revocable tokens, all stored hashed.
 - `pacegate admin reset-password` for lost admin passwords, and `pacegate demo-seed` to try the dashboard with fictional data.
 - Prometheus `/metrics` and `/healthz`.
+- Admin API details for scripting: `/api/activity?types=` filters the feed, `/api/requests` rows carry the transcript time (`event_ts`) next to the receive time, and a warning is recorded once per budget and window whether it starts from new usage or from a hook decision.
+- The dashboard's `index.html` is served with `no-cache` and an `ETag`, so an upgrade shows up on the next page load; hashed assets stay cached as immutable.
 - Zero runtime dependencies (`node:sqlite`, `node:http`); Docker image runs as non-root; CI with tests, dashboard build, package check and Docker smoke test.
 
 ### Fixed

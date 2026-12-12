@@ -159,6 +159,27 @@ test('statusline wraps the previous status line; status shows self-view', async 
   assert.match(st.stdout, /Pacegate · Acme · Hooky/);
   assert.match(st.stdout, /What your organization sees/);
   assert.match(st.stdout, /Not collected: prompts/);
+  // Reset times use the org timezone (same as block messages), labelled with it.
+  const tz0 = (await admin.get('/api/settings')).json.timezone;
+  await admin.patch('/api/settings', { timezone: 'Asia/Kolkata' });
+  const b = await admin.post('/api/budgets', { scope: 'user', subject_id: userId, metric: 'usd', period: 'day', limit: 100 });
+  const st2 = await runCli(bin, ['status'], { env: { HOME: home } });
+  assert.match(st2.stdout, /resets \w{3}, \w{3} \d+, 00:00 \(Asia\/Kolkata\)/);
+  await admin.del(`/api/budgets/${b.json.id}`);
+  await admin.patch('/api/settings', { timezone: tz0 });
+});
+
+test('project collection follows the org setting from the server reply, without re-enrolling', async () => {
+  const sessionProject = async (sid) => (await admin.get(`/api/sessions?user_id=${userId}`)).json.items.find((s) => s.id === sid)?.project ?? null;
+  clearCache();
+  await hook('session-start', { session_id: 'sess-P1', model: 'claude-sonnet-4-6', cwd: '/work/alpha-repo' });
+  await hook('prompt', { session_id: 'sess-P1', cwd: '/work/alpha-repo' });
+  assert.equal(await sessionProject('sess-P1'), null, 'off by default: nothing sent');
+  await admin.patch('/api/settings', { collect_project: true });
+  await hook('session-start', { session_id: 'sess-P2', model: 'claude-sonnet-4-6', cwd: '/work/beta-repo' }); // reply carries collect_project: true
+  await hook('prompt', { session_id: 'sess-P2', cwd: '/work/beta-repo' });
+  assert.equal(await sessionProject('sess-P2'), 'beta-repo');
+  await admin.patch('/api/settings', { collect_project: false });
 });
 
 const waitFor = async (fn, ms = 8000) => {
@@ -295,6 +316,10 @@ test('PATH shim is written once and never overwrites a foreign file', async () =
 });
 
 test('uninstall restores the original managed settings and removes the runtime', async () => {
+  // Without a terminal and without --yes nothing changes (same rule as enroll).
+  const r = await runCli(REPO_BIN, ['uninstall', '--managed-dir', managed], { env: { HOME: home } });
+  assert.equal(r.code, 1); assert.match(r.stdout, /Cancelled/);
+  assert.ok(existsSync(join(managed, 'pacegate')));
   await runUninstall(['--yes', '--managed-dir', managed], { log: () => {} });
   assert.deepEqual(JSON.parse(readFileSync(join(managed, 'managed-settings.json'), 'utf8')), original);
   assert.ok(!existsSync(join(managed, 'pacegate')));

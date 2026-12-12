@@ -84,7 +84,7 @@ CREATE TABLE devices (
 );
 CREATE INDEX devices_user ON devices(user_id);
 
--- One row per Claude Code API request (claude_code.api_request event). ts = server receive time (ms).
+-- One row per Claude Code API request (one usage record from the session transcript). ts = server receive time (ms).
 CREATE TABLE requests (
   id INTEGER PRIMARY KEY,
   ts INTEGER NOT NULL,

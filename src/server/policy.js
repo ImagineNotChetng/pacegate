@@ -1,5 +1,5 @@
 // Policy engine: budgets (user / team / org, USD or tokens, day / week / month), model rules, pause.
-import { windowRange, PERIODS } from '../shared/windows.js';
+import { windowRange, PERIODS, fmtReset } from '../shared/windows.js';
 import { microsToUsd, formatAmount, formatUsd } from '../shared/money.js';
 import { modelAllowed } from '../shared/models.js';
 
@@ -117,10 +117,11 @@ export function evaluateUser(ctx, user, audience = 'admin') {
   return { budgets, state, effective_models: effectiveModels(user) };
 }
 
-function fmtReset(iso, tz) {
-  try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso)) + ` (${tz})`;
-  } catch { return iso; }
+/** " Message: <text>." with exactly one closing mark, so the next sentence never runs into the admin's text. */
+function adminMessage(msg) {
+  const m = String(msg || '').trim();
+  if (!m) return '';
+  return ` Message: ${/[.!?]["')\]]*$/.test(m) ? m : `${m}.`}`;
 }
 
 function amountPair(b) {
@@ -161,7 +162,7 @@ export function decide(db, deviceRow, body, now = new Date()) {
 
   if (user.status === 'paused') {
     decision = 'block';
-    reason = `Pacegate: your Claude Code access is paused by your admin.${user.pause_message ? ` Message: ${user.pause_message}` : ''}`;
+    reason = `Pacegate: your Claude Code access is paused by your admin.${adminMessage(user.pause_message)}`;
   }
   const modelBlocked = event !== 'session_start' && !modelAllowed(ev.effective_models, model);
   if (decision === 'allow' && modelBlocked && (event === 'prompt' || event === 'model_switch')) {
@@ -190,7 +191,7 @@ export function decide(db, deviceRow, body, now = new Date()) {
 
   // What a running turn's tool calls should do: only a pause or a hard budget stops them.
   let toolDecision = 'allow', toolReason = '';
-  if (user.status === 'paused') { toolDecision = 'block'; toolReason = `Pacegate: paused by your admin.${user.pause_message ? ` Message: ${user.pause_message}` : ''} Stop and tell the user.`; }
+  if (user.status === 'paused') { toolDecision = 'block'; toolReason = `Pacegate: paused by your admin.${adminMessage(user.pause_message)} Stop and tell the user.`; }
   else if (blocking) { toolDecision = 'block'; toolReason = `${budgetReason} Stop and tell the user.`; }
   else if (event === 'tool' && modelBlocked) {
     toolDecision = 'block';

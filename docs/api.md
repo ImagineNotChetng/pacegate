@@ -208,13 +208,13 @@ Device = {
 | GET | `/api/usage/timeseries?days=30&user_id=&team_id=&group=model\|user\|none&bucket=day\|hour` | `{"bucket", "points": [{"t", "key", "usd", "tokens", "requests"}]}`. Day buckets are dates in the organization's timezone; `days` max 366; hour buckets max 7 days. |
 | GET | `/api/pricing` | The built-in price table, fast-mode prices, the unknown-model rate, the web search price, the US region multiplier, and your custom prices. USD per million tokens. |
 | GET | `/api/sessions?user_id=&limit=&before=` | `{"id", "user_id", "user_name", "device_id", "project", "first_at", "last_at", "usd", "tokens", "requests", "models"}`; `before` is a `last_at` timestamp. `project` is `null` unless project collection is on. |
-| GET | `/api/requests?user_id=&session_id=&limit=&before=` | One row per Claude reply: `"id", "ts", "user_id", "user_name", "session_id", "model", "usd", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cache_creation_1h_tokens", "web_search_requests", "duration_ms", "query_source", "price_source"` |
-| GET | `/api/activity?limit=&before=&user_id=` | `{"items": [Activity], "next_before"}` |
+| GET | `/api/requests?user_id=&session_id=&limit=&before=` | One row per Claude reply: `"id", "ts", "event_ts", "user_id", "user_name", "session_id", "model", "usd", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "cache_creation_1h_tokens", "web_search_requests", "duration_ms", "query_source", "price_source"`. `ts` is when the server received the record (budgets use it); `event_ts` is the reply's time from the transcript, or `null` (shown for information only, a client could set it). `before` is a row `id`. |
+| GET | `/api/activity?limit=&before=&user_id=&types=` | `{"items": [Activity], "next_before"}`. `types` is an optional comma-separated list of activity types, such as `types=block,warn`; an unknown type is a 400. |
 
 - `query_source`: `main`, `subagent`, or a side call such as `compact`.
 - `price_source`: `builtin`, `custom` or `unknown` (a model not in the table, priced at the highest known rate).
 - `duration_ms` is always `null` (transcripts don't record it).
-- `Activity = {"id", "ts", "type", "user_id", "user_name", "message", "details"}`, where `type` is one of `block`, `warn`, `pause`, `resume`, `enroll`, `revoke`, `model_denied`, `runaway`, `alert_failed`.
+- `Activity = {"id", "ts", "type", "user_id", "user_name", "message", "details"}`, where `type` is one of `block`, `warn`, `pause`, `resume`, `enroll`, `revoke`, `model_denied`, `runaway`, `alert_failed`. A `warn` row is written once per developer, budget and window, either when usage crosses the warning threshold or when a hook decision first returns a warning (for example after an admin lowered a limit); the two paths share one key, so there are never duplicates.
 - `GET /api/usage/extras` is kept for compatibility and always returns an empty list.
 
 ## Audit and export

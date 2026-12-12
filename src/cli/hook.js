@@ -148,7 +148,9 @@ export async function runHook(kind) {
   }
 
   const body = { event: EVENT[kind], session_id: sessionId, model: kind === 'session-start' ? (input.model || null) : model, to_model: toModel };
-  if (cfg.collect_project && typeof input.cwd === 'string') body.project = input.cwd.split(/[\\/]/).filter(Boolean).pop() || null;
+  // Project collection follows the org setting from the server's last reply (decide/me carry collect_project), so turning it
+  // on or off in the dashboard takes effect without re-enrolling. The usage worker reads the same cached flag.
+  if (cache.decision?.collect_project && typeof input.cwd === 'string') body.project = input.cwd.split(/[\\/]/).filter(Boolean).pop() || null;
   const r = await ask(cfg, body);
 
   let decision, reason;

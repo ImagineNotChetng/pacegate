@@ -132,7 +132,10 @@ test('decide: allow -> warn -> block, pause, tool decisions, model rules', async
   await admin.post(`/api/users/${d.userId}/pause`, { message: 'Back Monday' });
   r = await decide(d.token, { event: 'tool', session_id: 's1' });
   assert.equal(r.json.tool_decision, 'block');
-  assert.match(r.json.tool_reason, /Back Monday/);
+  assert.match(r.json.tool_reason, /Message: Back Monday\. Stop and tell the user\.$/, 'admin text without a period gets one');
+  await admin.post(`/api/users/${d.userId}/pause`, { message: 'Back Monday!' });
+  r = await decide(d.token, { event: 'tool', session_id: 's1' });
+  assert.match(r.json.tool_reason, /Message: Back Monday! Stop and tell the user\.$/, 'existing end mark is kept, no double punctuation');
   r = await decide(d.token, { event: 'prompt' });
   assert.equal(r.json.decision, 'block'); assert.equal(r.json.status, 'paused');
   await admin.post(`/api/users/${d.userId}/resume`);

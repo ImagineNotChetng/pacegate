@@ -98,6 +98,8 @@ Any proxy works (nginx, Traefik, a cloud load balancer). Two things matter:
 1. **Don't buffer `/api/live`.** It is a server-sent events stream. In nginx, set `proxy_buffering off;` for that location.
 2. **Trust the proxy only if it is the only way in:** set `PACEGATE_TRUST_PROXY=1` and bind Pacegate to localhost or a private network.
 
+Caching needs no setup: the server sends `index.html` with `Cache-Control: no-cache` and an `ETag` (a cheap 304 on each page load, so a new version shows up at once), and the hashed files under `/assets/` as immutable. Keep those headers if your proxy or CDN caches.
+
 Then, in **Settings → Organization**, set **Public server URL** to the public `https://` address. That URL goes into the enroll commands the dashboard shows. When it is empty, the dashboard uses the address you opened it with.
 
 ### First-run setup
@@ -264,7 +266,7 @@ sudo pacegate uninstall          # macOS / Linux, using the installed command
 sudo npx -y pacegate@2 uninstall # works too, on any platform (Windows: Administrator terminal, no sudo)
 ```
 
-Uninstall removes only Pacegate's hook entries (and its status line, putting back the one that was there before), deletes the `pacegate/` folder and the `/usr/local/bin/pacegate` script, and keeps every other setting. If the managed settings file did not exist before Pacegate and nothing else is left in it, the file is removed. Add `--yes` to skip the confirmation.
+Uninstall removes only Pacegate's hook entries (and its status line, putting back the one that was there before), deletes the `pacegate/` folder and the `/usr/local/bin/pacegate` script, and keeps every other setting. If the managed settings file did not exist before Pacegate and nothing else is left in it, the file is removed. Add `--yes` to skip the confirmation; it is required in scripts and MDM, where there is no terminal (without it nothing is changed).
 
 Then:
 

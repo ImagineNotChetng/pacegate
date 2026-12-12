@@ -58,7 +58,7 @@ export function SettingsPage() {
   ]
   return (
     <>
-      <PageHeader title="Settings" description="Organization-wide defaults. Changes apply to every enrolled device within about 15 seconds." />
+      <PageHeader title="Settings" description="Organization-wide defaults. The next prompt on every enrolled device uses them; a turn already running picks them up within 20 seconds." />
       <div className="grid gap-8 lg:grid-cols-[180px_minmax(0,1fr)]">
         <nav aria-label="Settings sections" className="hidden lg:block">
           <ul className="sticky top-8 space-y-0.5 text-[13.5px]">
