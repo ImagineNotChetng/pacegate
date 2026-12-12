@@ -131,7 +131,7 @@ export function EnrollPage() {
             <p className="px-5 pb-5 text-[13px] text-ink-3">No codes generated yet.</p>
           ) : (
             <ul className="divide-y divide-line">
-              {codes.data!.items.slice(0, 20).map((c) => {
+              {codes.data!.items.slice(0, 10).map((c) => {
                 const expired = !c.used_at && new Date(c.expires_at).getTime() < now
                 return (
                   <li key={c.id} className="flex items-center justify-between gap-3 px-5 py-3">

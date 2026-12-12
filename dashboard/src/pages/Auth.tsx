@@ -30,6 +30,14 @@ function AuthFrame({ children, aside }: { children: ReactNode; aside: ReactNode 
 function GaugeArt() {
   return (
     <svg viewBox="0 0 400 300" className="pointer-events-none absolute -right-24 top-1/2 w-[620px] -translate-y-1/2 opacity-90" aria-hidden="true">
+      <defs>
+        <linearGradient id="pg-fade" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0.55" stopColor="#fff" />
+          <stop offset="0.97" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+        <mask id="pg-fade-mask"><rect width="400" height="300" fill="url(#pg-fade)" /></mask>
+      </defs>
+      <g mask="url(#pg-fade-mask)">
       <path d="M60 290V170a140 140 0 0 1 280 0v120" fill="none" stroke="rgba(124,135,248,0.16)" strokeWidth="46" strokeLinecap="round" />
       <path d="M60 290V170a140 140 0 0 1 172-136" fill="none" stroke="rgba(124,135,248,0.55)" strokeWidth="46" strokeLinecap="round" />
       {Array.from({ length: 13 }).map((_, i) => {
@@ -38,6 +46,7 @@ function GaugeArt() {
         const r2 = i % 3 === 0 ? 84 : 90
         return <line key={i} x1={200 + r1 * Math.cos(a)} y1={170 - r1 * Math.sin(a)} x2={200 + r2 * Math.cos(a)} y2={170 - r2 * Math.sin(a)} stroke="rgba(255,255,255,0.22)" strokeWidth="2" strokeLinecap="round" />
       })}
+      </g>
       <path d="M200 230L262 148" stroke="#22C7E8" strokeWidth="14" strokeLinecap="round" />
       <circle cx="200" cy="230" r="18" fill="#22C7E8" />
     </svg>

@@ -114,7 +114,7 @@ export function OverviewPage() {
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start">
-        <Panel title="Live feed" description="Requests and policy events as they happen" bodyClass="!px-0 !pb-1 max-h-[460px] overflow-y-auto">
+        <Panel title="Live feed" description="Requests and policy events as they happen" bodyClass="!px-0 !pb-1">
           {loading ? <div className="px-5 pb-4"><SkeletonRows rows={6} /></div> : <LiveFeed initial={o?.recent_activity || []} now={now} />}
         </Panel>
         <div className="grid min-w-0 gap-6">

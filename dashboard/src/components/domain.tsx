@@ -3,24 +3,40 @@ import { ago, dateTime, metricShort, modelName, timeOnly, tokens, until, usd, wi
 import { useLiveItems, type LiveItem } from '../lib/live'
 import type { Activity, ActivityType, BudgetState } from '../lib/types'
 import { href } from '../lib/router'
+import { useSession } from '../lib/session'
 import { PaceBar, cx } from './ui'
 import { seriesColor } from './charts'
 
 /** One budget with its pace bar: "$8.20 of $10 today", resets in 5 h. */
+/** Server labels are written for the developer ("Your budget"); admins read "Personal". */
+export function adminLabel(label: string) {
+  return label.replace(/^Your budget\b/, 'Personal')
+}
+
+/** Compact label for tables: "Team Platform $25/day". */
+export function shortLabel(b: BudgetState) {
+  const who = b.scope === 'user' ? 'Personal' : b.scope === 'org' ? 'Org' : (adminLabel(b.label).split(' · ')[0] || 'Team')
+  const amt = b.metric === 'usd' ? '$' + (Number.isInteger(b.limit) ? b.limit : b.limit.toFixed(2)) : tokens(b.limit)
+  return `${who} ${amt}/${b.period}`
+}
+
 export function BudgetMeter({ b, now = Date.now(), compact }: { b: BudgetState; now?: number; compact?: boolean }) {
+  const label = compact ? shortLabel(b) : adminLabel(b.label)
+  const { settings } = useSession()
   const elapsed = windowElapsed(b.window_start, b.resets_at, now)
   const tone = b.state === 'block' ? 'text-block' : b.state === 'warn' ? 'text-warn' : 'text-ink-2'
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-3 text-[13px]">
-        <span className="min-w-0 truncate text-ink-2" title={b.label}>{b.label}</span>
+        <span className={cx('min-w-0 text-ink-2', compact ? 'truncate' : 'break-words')} title={adminLabel(b.label)}>{label}</span>
         <span className="num shrink-0">
           <span className={cx('font-medium', b.state === 'ok' ? 'text-ink' : tone)}>{metricShort(b.metric, b.used)}</span>
-          <span className="text-ink-3"> / {metricShort(b.metric, b.limit)}</span>
+          {!compact && <span className="text-ink-3"> / {metricShort(b.metric, b.limit)}</span>}
+          {compact && <span className="text-ink-3"> {Math.round(b.pct)}%</span>}
         </span>
       </div>
       <div className="mt-1.5">
-        <PaceBar pct={b.pct} warnPct={b.warn_pct ?? 80} elapsed={elapsed} state={b.state} size={compact ? 'sm' : 'md'} label={b.label} />
+        <PaceBar pct={b.pct} warnPct={b.warn_pct ?? settings.warn_pct} elapsed={elapsed} state={b.state} size={compact ? 'sm' : 'md'} label={label} />
       </div>
       {!compact && (
         <div className="num mt-1 flex justify-between text-[11.5px] text-ink-3">
@@ -64,7 +80,7 @@ export function ActivityRow({ a, now, fresh }: { a: Activity; now: number; fresh
 }
 
 /** Live feed: seeded with recent activity, then grows from /api/live (requests + activity). */
-export function LiveFeed({ initial, now, userId, max = 40 }: { initial: Activity[]; now: number; userId?: number; max?: number }) {
+export function LiveFeed({ initial, now, userId, max = 10 }: { initial: Activity[]; now: number; userId?: number; max?: number }) {
   const [items, setItems] = useState<LiveItem[]>([])
   const onItem = useCallback(
     (it: LiveItem) => {
@@ -75,7 +91,7 @@ export function LiveFeed({ initial, now, userId, max = 40 }: { initial: Activity
   )
   useLiveItems(onItem)
 
-  const seeded = initial.filter((a) => !items.some((i) => i.kind === 'activity' && i.data.id === a.id))
+  const seeded = initial.filter((a) => !items.some((i) => i.kind === 'activity' && i.data.id === a.id)).slice(0, Math.max(0, max - items.length))
   if (!items.length && !seeded.length) {
     return (
       <div className="px-5 py-10 text-center">

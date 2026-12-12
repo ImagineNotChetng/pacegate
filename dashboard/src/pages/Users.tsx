@@ -91,7 +91,7 @@ export function UsersPage() {
             <div className="hidden lg:block">
               <table className="w-full table-fixed">
                 <colgroup>
-                  <col className="w-[25%]" /><col className="w-[11%]" /><col className="w-[30%]" /><col className="w-[14%]" /><col className="w-[10%]" /><col className="w-[10%]" />
+                  <col className="w-[23%]" /><col className="w-[10%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[12%]" /><col className="w-[12%]" />
                 </colgroup>
                 <thead className="border-b border-line">
                   <tr><Th>Developer</Th><Th align="right">Today</Th><Th>Tightest budget</Th><Th>Models</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></tr>

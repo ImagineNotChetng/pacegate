@@ -10,19 +10,36 @@ const ACTION_LABEL: Record<string, string> = {
   'user.create': 'Added developer', 'user.update': 'Edited developer', 'user.pause': 'Paused developer', 'user.resume': 'Resumed developer',
   'user.delete': 'Deleted developer and data', 'budget.create': 'Created budget', 'budget.update': 'Changed budget', 'budget.delete': 'Deleted budget',
   'team.create': 'Created team', 'team.update': 'Changed team', 'team.delete': 'Deleted team', 'settings.update': 'Changed settings',
-  'device.revoke': 'Revoked device', 'enroll.create': 'Generated enrollment code', 'enroll.delete': 'Revoked enrollment code',
+  'device.revoke': 'Revoked device', 'enroll_code.create': 'Generated enrollment code', 'enroll_code.delete': 'Revoked enrollment code',
   'login.success': 'Signed in', 'login.failure': 'Failed sign-in', 'logout': 'Signed out', 'admin.create': 'Added admin', 'admin.delete': 'Removed admin',
-  'password.change': 'Changed password', 'export.requests': 'Exported requests', 'export.daily': 'Exported daily totals', 'export.audit': 'Exported audit log',
-  'setup': 'Completed setup',
+  'admin.password_change': 'Changed password', 'export.requests': 'Exported requests', 'export.daily': 'Exported daily totals', 'export.audit': 'Exported audit log',
+  'setup.complete': 'Completed setup', 'alerts.test': 'Sent test alert',
 }
 
 function describe(e: AuditEntry) {
   return ACTION_LABEL[e.action] || e.action
 }
 
-function detailText(d: Record<string, unknown>) {
-  const entries = Object.entries(d || {}).filter(([, v]) => v !== null && v !== undefined && v !== '')
-  if (!entries.length) return ''
+const NAME_KEYS = ['name', 'user', 'username', 'team', 'hostname']
+
+/** Who or what the action was about, in words: the server sends ids as targets and names in details. */
+function subject(e: AuditEntry) {
+  const d = e.details || {}
+  for (const k of NAME_KEYS) if (typeof d[k] === 'string' && d[k]) return d[k] as string
+  if (e.action.startsWith('budget.') && d.scope) {
+    const amt = d.metric === 'tokens' ? `${d.limit} tokens` : `$${d.limit}`
+    return `${String(d.scope)} budget, ${amt} per ${String(d.period)}`
+  }
+  if (e.action === 'settings.update') {
+    const keys = Array.isArray(d.keys) ? (d.keys as string[]) : Object.keys(d)
+    return keys.map((k) => k.replace(/_/g, ' ')).join(', ')
+  }
+  return e.target && !/^\d+$/.test(e.target) ? e.target : ''
+}
+
+function detailText(e: AuditEntry) {
+  if (e.action.startsWith('budget.') || e.action === 'settings.update') return ''
+  const entries = Object.entries(e.details || {}).filter(([k, v]) => !NAME_KEYS.includes(k) && v !== null && v !== undefined && v !== '')
   return entries.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join('; ')
 }
 
@@ -59,9 +76,9 @@ export function AuditPage() {
                       <Td className="truncate text-ink">{e.admin_username || 'System'}</Td>
                       <Td>
                         <span className={cx('font-medium', e.action === 'login.failure' || e.action.endsWith('.delete') ? 'text-block' : 'text-ink')}>{describe(e)}</span>
-                        {e.target && <div className="truncate text-[12.5px] text-ink-3" title={e.target}>{e.target}</div>}
+                        {subject(e) && <div className="truncate text-[12.5px] text-ink-3" title={subject(e)}>{subject(e)}</div>}
                       </Td>
-                      <Td className="truncate text-[12.5px] text-ink-3"><span title={detailText(e.details)}>{detailText(e.details) || '–'}</span></Td>
+                      <Td className="truncate text-[12.5px] text-ink-3"><span title={detailText(e)}>{detailText(e) || '–'}</span></Td>
                       <Td className="num truncate text-[12.5px] text-ink-3">{e.ip || '–'}</Td>
                     </tr>
                   ))}
@@ -75,7 +92,7 @@ export function AuditPage() {
                     <span className={cx('text-sm font-medium', e.action === 'login.failure' || e.action.endsWith('.delete') ? 'text-block' : 'text-ink')}>{describe(e)}</span>
                     <span className="num shrink-0 text-[12px] text-ink-3">{dateTime(e.ts)}</span>
                   </div>
-                  <div className="mt-0.5 break-words text-[12.5px] text-ink-3">{[e.admin_username || 'System', e.target, e.ip].filter(Boolean).join(', ')}</div>
+                  <div className="mt-0.5 break-words text-[12.5px] text-ink-3">{[subject(e), `by ${e.admin_username || 'system'}`, e.ip].filter(Boolean).join(', ')}</div>
                 </li>
               ))}
             </ul>
