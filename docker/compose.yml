@@ -1,0 +1,41 @@
+# Plain:  ADMIN_PASSWORD='choose-a-long-one' docker compose -f docker/compose.yml up -d     -> http://localhost:8787
+# HTTPS:  DOMAIN=pacegate.example.com PACEGATE_TRUST_PROXY=1 PACEGATE_PORT=127.0.0.1:8787 \
+#         docker compose -f docker/compose.yml --profile https up -d                         -> https://$DOMAIN
+# Without ADMIN_PASSWORD, the first-run setup token is printed in: docker compose -f docker/compose.yml logs pacegate
+services:
+  pacegate:
+    image: ghcr.io/farisbasha/pacegate:2
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # Only set to 1 when Caddy (or another proxy) is the only way in; it trusts X-Forwarded-* headers.
+      PACEGATE_TRUST_PROXY: ${PACEGATE_TRUST_PROXY:-0}
+      PACEGATE_METRICS_TOKEN: ${PACEGATE_METRICS_TOKEN:-}
+    ports:
+      - "${PACEGATE_PORT:-8787}:8787"
+    volumes:
+      - pacegate-data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [pacegate]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  pacegate-data:
+  caddy-data:
+  caddy-config:
