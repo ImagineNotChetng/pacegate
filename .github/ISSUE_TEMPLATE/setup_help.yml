@@ -1,0 +1,44 @@
+name: Setup or configuration help
+description: Questions about installing, enrolling, budgets, managed settings or MDM rollouts.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [install.md](https://github.com/farisbasha/pacegate/blob/main/docs/install.md), [configuration.md](https://github.com/farisbasha/pacegate/blob/main/docs/configuration.md) and [troubleshooting.md](https://github.com/farisbasha/pacegate/blob/main/docs/troubleshooting.md) first.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to set up?
+      placeholder: "A $20/day budget for everyone, with Opus only for the Platform team"
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you try, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`pacegate doctor` output (if a developer machine is involved)"
+      description: |
+        Run as the developer, without sudo. **Redact** server URLs, names, hostnames and paths if they are private. Never paste device tokens, enrollment codes or `config.json`.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Versions (`pacegate --version`, `claude --version`), OS, how the server runs, MDM tool if any.
+    validations:
+      required: true
+  - type: dropdown
+    id: managed
+    attributes:
+      label: Does your organization already use claude.ai managed settings or an MDM profile for Claude Code?
+      options:
+        - "No"
+        - "Yes: claude.ai admin console"
+        - "Yes: MDM profile or registry policy"
+        - "Not sure"

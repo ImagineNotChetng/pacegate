@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/farisbasha/pacegate/security/advisories/new
+    about: Please report security problems privately, not as an issue.
+  - name: Troubleshooting guide
+    url: https://github.com/farisbasha/pacegate/blob/main/docs/troubleshooting.md
+    about: "`pacegate doctor` messages explained, and fixes for common problems."
+  - name: Documentation
+    url: https://github.com/farisbasha/pacegate/tree/main/docs
+    about: Installation, configuration, CLI, API and privacy.

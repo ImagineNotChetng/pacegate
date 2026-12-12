@@ -1,0 +1,81 @@
+name: Bug report
+description: Something in Pacegate doesn't work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check [troubleshooting](https://github.com/farisbasha/pacegate/blob/main/docs/troubleshooting.md) first: most "no usage shows up" reports are explained by a `FAIL` line in `pacegate doctor`.
+
+        **Security problems:** don't file them here. Report them privately: https://github.com/farisbasha/pacegate/security/advisories/new
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Enroll a machine with `sudo npx -y pacegate@2 enroll ...`
+        2. Start Claude Code and send a prompt
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`pacegate doctor` output"
+      description: |
+        Run `pacegate doctor` on the affected developer machine, as the developer and without sudo (Windows: `npx -y pacegate@2 doctor`). Paste the full output.
+        **Redact first:** replace your server URL, developer and organization names, hostnames and file paths if they are private. Never paste device tokens, enrollment codes or the contents of `config.json`.
+      render: text
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Developer machine (enroll, hooks, status, doctor, uninstall)
+        - Server or API
+        - Dashboard
+        - Docker or installation
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `pacegate --version` and `claude --version`.
+      placeholder: "pacegate 2.0.0, Claude Code 2.1.346"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Developer machine OS, and how the server runs.
+      placeholder: "macOS 26.1; server in Docker Compose with Caddy"
+    validations:
+      required: true
+  - type: dropdown
+    id: auth
+    attributes:
+      label: How do developers sign in to Claude?
+      description: Helps with managed-settings and metering questions.
+      multiple: true
+      options:
+        - Team or Enterprise seat (claude.ai)
+        - Console or company API key
+        - Amazon Bedrock
+        - Google Vertex AI
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log or screenshots (optional)
+      description: Redact names, URLs and tokens.
+      render: text
