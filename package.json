@@ -1,9 +1,28 @@
 {
-  "name": "claude-code-limiter-monorepo",
-  "private": true,
-  "workspaces": ["packages/*"],
+  "name": "pacegate",
+  "version": "2.0.0-rc.0",
+  "description": "Per-developer budgets, model rules and a live usage dashboard for Claude Code teams. Self-hosted, no proxy. Not affiliated with Anthropic.",
+  "type": "module",
+  "bin": { "pacegate": "bin/pacegate.js" },
+  "files": [
+    "bin/",
+    "src/",
+    "dashboard/dist/",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": { "node": ">=22.5.0" },
   "scripts": {
-    "serve": "npm run start --workspace=packages/server",
-    "test": "echo 'TODO'"
-  }
+    "start": "node bin/pacegate.js server",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "lint": "node scripts/lint.js",
+    "build:dashboard": "node scripts/build-dashboard.js"
+  },
+  "keywords": ["claude-code", "budgets", "opentelemetry", "usage", "governance", "hooks", "self-hosted"],
+  "repository": { "type": "git", "url": "git+https://github.com/farisbasha/pacegate.git" },
+  "homepage": "https://github.com/farisbasha/pacegate#readme",
+  "bugs": { "url": "https://github.com/farisbasha/pacegate/issues" },
+  "license": "MIT",
+  "author": "Basha"
 }

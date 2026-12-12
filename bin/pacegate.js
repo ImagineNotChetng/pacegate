@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+// Pacegate CLI entry. Keep this file tiny: hooks and statusline must start fast (no sqlite, no server code).
+const [, , cmd, ...rest] = process.argv;
+
+const HELP = `pacegate - budgets, model rules and a live usage dashboard for Claude Code teams
+
+Usage:
+  pacegate server [--port 8787] [--host 0.0.0.0] [--data ./data]   run the server
+  pacegate enroll <server-url> <code> [--strict] [--yes]          enroll this machine (admin rights)
+  pacegate status                                                  your usage, budgets and what is monitored
+  pacegate doctor                                                  diagnose the install
+  pacegate uninstall [--yes]                                       remove Pacegate from this machine (admin rights)
+  pacegate hook <session-start|prompt|tool|model-switch>          (internal) Claude Code hook
+  pacegate statusline                                              (internal) Claude Code status line
+  pacegate --version
+`;
+
+async function main() {
+  switch (cmd) {
+    case 'hook': return (await import('../src/cli/hook.js')).runHook(rest[0]);
+    case 'statusline': return (await import('../src/cli/statusline.js')).runStatusline();
+    case 'refresh': return (await import('../src/cli/hook.js')).runRefresh();
+    case 'server': {
+      // node:sqlite is behind --experimental-sqlite before Node 22.13: re-exec with the flag if needed.
+      const origEmit = process.emitWarning;
+      process.emitWarning = (w, ...a) => (String(w?.message ?? w).includes('SQLite') ? undefined : origEmit.call(process, w, ...a));
+      try { await import('node:sqlite'); } catch {
+        if (!process.execArgv.includes('--experimental-sqlite')) {
+          const { spawn } = await import('node:child_process');
+          const c = spawn(process.execPath, ['--experimental-sqlite', ...process.argv.slice(1)], { stdio: 'inherit' });
+          for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => c.kill(s));
+          c.on('exit', (code) => process.exit(code ?? 1));
+          return;
+        }
+        console.error('pacegate server needs Node.js >= 22.5 with node:sqlite.');
+        process.exit(1);
+      }
+      let mod;
+      try { mod = await import('../src/server/index.js'); } catch (e) {
+        if (e.code === 'ERR_MODULE_NOT_FOUND') { console.error('The server is not part of this installed copy. Run it with: npx pacegate server'); process.exit(1); }
+        throw e;
+      }
+      return mod.startServer(rest);
+    }
+    case 'enroll': return (await import('../src/cli/enroll.js')).runEnroll(rest);
+    case 'uninstall': return (await import('../src/cli/uninstall.js')).runUninstall(rest);
+    case 'status': return (await import('../src/cli/status.js')).runStatus(rest);
+    case 'doctor': return (await import('../src/cli/doctor.js')).runDoctor(rest);
+    case '--version': case '-v': case 'version': {
+      const { VERSION } = await import('../src/shared/version.js');
+      console.log(VERSION); return;
+    }
+    case undefined: case 'help': case '--help': case '-h':
+      process.stdout.write(HELP); return;
+    default:
+      process.stderr.write(`Unknown command: ${cmd}\n\n${HELP}`);
+      process.exitCode = 2;
+  }
+}
+
+main().catch((e) => {
+  if (cmd === 'hook' || cmd === 'statusline') process.exit(0); // never break Claude Code (fail-closed is handled inside the hook)
+  console.error(e?.message || e);
+  process.exit(1);
+});
