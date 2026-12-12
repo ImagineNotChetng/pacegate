@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. The project follows [Semantic Versioning](https://semver.org/).
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-12)
 
 **claude-code-limiter is now Pacegate.** This is a new product built from scratch, with a different purpose: per-developer budgets, model rules and a live usage dashboard for Claude Code teams where every developer has their own seat or a company-owned credential.
 
