@@ -31,19 +31,3 @@ export function formatTokens(n) {
 export function formatAmount(metric, value) {
   return metric === 'usd' ? formatUsd(value) : `${formatTokens(value)} tokens`;
 }
-
-/**
- * Cost from custom per-million-token pricing. `pricing` = {"<model substring>": {input, output, cache_read, cache_write}}.
- * Returns micros, or null when no key matches.
- */
-export function priceMicros(pricing, model, t) {
-  if (!pricing || typeof pricing !== 'object') return null;
-  const m = String(model || '').toLowerCase();
-  for (const [key, p] of Object.entries(pricing)) {
-    if (!m.includes(key.toLowerCase())) continue;
-    const usd = ((t.input || 0) * (p.input || 0) + (t.output || 0) * (p.output || 0)
-      + (t.cache_read || 0) * (p.cache_read || 0) + (t.cache_creation || 0) * (p.cache_write || 0)) / 1e6;
-    return usdToMicros(usd);
-  }
-  return null;
-}

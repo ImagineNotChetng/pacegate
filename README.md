@@ -20,6 +20,6 @@ pacegate doctor    # diagnose the install
 # (enroll puts a `pacegate` command in /usr/local/bin on macOS/Linux; elsewhere use `npx -y pacegate@2 status`)
 ```
 
-Usage is metered from Claude Code's built-in OpenTelemetry export (estimated cost, tokens, model). Budgets are enforced with Claude Code hooks. It is a guardrail, not a security boundary: local administrators can change managed settings.
+Pacegate uses Claude Code hooks only. After each turn a hook reads the token counts of each reply from the local session transcript and reports them (model, token counts, message and session ids; never prompt text or code). Cost is estimated from list prices, and admins can set custom prices. Budgets are enforced with hooks too. Pacegate does not touch Claude Code's telemetry (OpenTelemetry) settings, and enrollment writes only hook entries into managed settings. It is a guardrail, not a security boundary: local administrators can change managed settings, and a developer can edit their own transcripts.
 
 License: MIT

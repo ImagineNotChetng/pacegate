@@ -4,7 +4,7 @@ import { parse } from '../../shared/schema.js';
 import { UsageCtx, loadUser, evaluateUser, parseList } from '../policy.js';
 import { microsToUsd } from '../../shared/money.js';
 import { newEnrollCode, normalizeCode, sha256 } from '../auth.js';
-import { telemetryEnv } from '../../shared/managed-block.js';
+import { pacegateHooks } from '../../shared/managed-block.js';
 import { MODELS } from './admin.js';
 import { audit, intParam, notFound } from './util.js';
 
@@ -25,7 +25,9 @@ export function deviceOut(d) {
   return {
     id: d.id, user_id: d.user_id, user_name: d.user_name ?? null, hostname: d.hostname, platform: d.platform, os_user: d.os_user,
     claude_version: d.claude_version, pacegate_version: d.pacegate_version, strict: !!d.strict, fail_mode: d.fail_mode,
-    account_email: d.account_email, created_at: d.created_at, last_seen_at: d.last_seen_at, last_telemetry_at: d.last_telemetry_at, revoked_at: d.revoked_at,
+    account_email: d.account_email ?? null, created_at: d.created_at, last_seen_at: d.last_seen_at,
+    last_usage_at: d.last_usage_at, last_telemetry_at: d.last_usage_at, // last_telemetry_at: deprecated alias (12 Dec 2026)
+    revoked_at: d.revoked_at,
   };
 }
 
@@ -64,9 +66,9 @@ export default function register(r, ctx) {
     const uctx = new UsageCtx(db);
     const out = userOut(ctx, uctx, u);
     out.device_list = db.all('SELECT * FROM devices WHERE user_id = ? ORDER BY id DESC', u.id).map(deviceOut);
-    out.by_model = db.all(`SELECT model, SUM(usd_micros) AS m, SUM(input_tokens+output_tokens+cache_read_tokens+cache_creation_tokens) AS tokens, COUNT(*) AS requests
+    out.by_model = db.all(`SELECT model, SUM(usd_micros) AS m, SUM(input_tokens+output_tokens+cache_read_tokens+cache_creation_tokens) AS tokens, COUNT(*) AS requests, SUM(price_source = 'unknown') AS unknown
       FROM requests WHERE user_id = ? AND ts >= ? GROUP BY model ORDER BY m DESC`, u.id, uctx.windows.month.start.getTime())
-      .map((x) => ({ model: x.model, usd: microsToUsd(x.m), tokens: x.tokens, requests: x.requests }));
+      .map((x) => ({ model: x.model, usd: microsToUsd(x.m), tokens: x.tokens, requests: x.requests, unknown_price: x.unknown > 0 }));
     return out;
   });
 
@@ -145,8 +147,8 @@ export default function register(r, ctx) {
       code, expires_at: expires,
       commands: { mac: `sudo ${cmd}`, linux: `sudo ${cmd}`, windows: `${cmd}   (run in an Administrator terminal)` },
       mdm: {
-        note: 'MDM / scripted rollout: run the enroll command as root/Administrator from your MDM tool with --yes (non-interactive). It writes this env block plus the hooks and statusLine into managed settings; the device token is issued at enrollment.',
-        managed_settings_json: { env: telemetryEnv(url, '<DEVICE_TOKEN>') },
+        note: 'MDM / scripted rollout: run the enroll command as root/Administrator from your MDM tool with --yes (non-interactive). It installs the Pacegate runtime and adds only these hook entries to managed settings (no env, no telemetry settings; a status line only with --statusline). <NODE> and <PACEGATE_BIN> become absolute paths on the machine. The device token is issued at enrollment and stored in the Pacegate config file, not in managed settings.',
+        managed_settings_json: { hooks: pacegateHooks('<NODE>', '<PACEGATE_BIN>').hooks },
       },
     };
   }, { status: 201 });

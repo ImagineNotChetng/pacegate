@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createApp } from '../src/server/app.js';
+import { BUILTIN_PRICES, modelKey } from '../src/shared/pricing.js';
 
 export const FIXTURES = join(import.meta.dirname, 'fixtures');
 export const fixture = (name) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
+export const TRANSCRIPT_FIXTURE = join(FIXTURES, 'transcript-claude-2.1.346');
 
 export function tmp(prefix = 'pacegate-test-') {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -61,33 +63,23 @@ export async function enrolledUser(app, admin, { name = 'Dana', budget, team_id 
   return { userId: u.json.id, token: j.device_token, deviceId: j.device_id, code: code.json.code };
 }
 
-export function apiRequestLog({ cost = 1.5, model = 'claude-sonnet-4-6', session = 'sess-1', requestId = `req-${Math.random()}`, input = 1000, output = 100 } = {}) {
+/**
+ * One usage record as `pacegate usage-flush` sends it. `cost` (USD) is turned into input tokens at the model's
+ * built-in input price, so test budgets stay readable (default model Haiku 4.5 = $1 per million input tokens: exact).
+ */
+export function usageRecord({ cost = 1.5, model = 'claude-haiku-4-5', session = 'sess-1', id = `msg_${Math.random().toString(36).slice(2)}`, input, output = 0, ...rest } = {}) {
+  const price = BUILTIN_PRICES[modelKey(model)?.key]?.input || 1;
   return {
-    resourceLogs: [{
-      resource: { attributes: [{ key: 'service.name', value: { stringValue: 'claude-code' } }] },
-      scopeLogs: [{ scope: { name: 'com.anthropic.claude_code.events' }, logRecords: [{
-        timeUnixNano: String(Date.now() * 1e6),
-        body: { stringValue: 'claude_code.api_request' },
-        attributes: [
-          { key: 'session.id', value: { stringValue: session } },
-          { key: 'event.name', value: { stringValue: 'api_request' } },
-          { key: 'model', value: { stringValue: model } },
-          { key: 'cost_usd', value: { doubleValue: cost } },
-          { key: 'cost_usd_micros', value: { intValue: String(Math.round(cost * 1e6)) } },
-          { key: 'input_tokens', value: { intValue: String(input) } },
-          { key: 'output_tokens', value: { intValue: output } },
-          { key: 'cache_read_tokens', value: { intValue: 0 } },
-          { key: 'cache_creation_tokens', value: { intValue: 0 } },
-          { key: 'request_id', value: { stringValue: requestId } },
-          { key: 'prompt', value: { stringValue: 'SECRET PROMPT TEXT' } },
-        ],
-      }] }],
-    }],
+    id, request_id: `req_${id}`, session_id: session, sidechain: false, model, ts: new Date().toISOString(),
+    input_tokens: input ?? Math.round((cost * 1e6) / price), output_tokens: output,
+    cache_read_tokens: 0, cache_creation_tokens: 0, cache_creation_1h_tokens: 0, web_search_requests: 0, ...rest,
   };
 }
 
-export async function postOtlp(app, token, path, payload, headers = {}) {
-  const r = await fetch(app.url + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers }, body: typeof payload === 'string' ? payload : JSON.stringify(payload) });
+export async function postUsage(app, token, records, headers = {}) {
+  // array -> {records}; a single record (has id) -> {records: [it]}; any other object or string is sent as is
+  const body = Array.isArray(records) ? { records } : records && records.id ? { records: [records] } : records;
+  const r = await fetch(`${app.url}/api/v1/usage`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...headers }, body: typeof records === 'string' ? records : JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 

@@ -1,4 +1,4 @@
-// `pacegate enroll <server-url> <code> [--strict] [--yes]`
+// `pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes]`
 import { readFileSync, writeFileSync, mkdirSync, renameSync, cpSync, rmSync, existsSync, chmodSync, accessSync, constants } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { hostname, userInfo } from 'node:os';
@@ -7,8 +7,8 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { layout, managedDir } from './paths.js';
 import { request } from './client.js';
-import { telemetryEnv, pacegateHooks } from '../shared/managed-block.js';
-import { mergeManaged, findConflicts } from './managed-settings.js';
+import { pacegateHooks } from '../shared/managed-block.js';
+import { mergeManaged } from './managed-settings.js';
 
 const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -18,7 +18,7 @@ export function parseArgs(argv) {
     const a = argv[i];
     if (a === '--strict') opts.strict = true;
     else if (a === '--yes' || a === '-y') opts.yes = true;
-    else if (a === '--replace-telemetry') opts.replaceTelemetry = true;
+    else if (a === '--statusline') opts.statusline = true;
     else if (a === '--managed-dir') opts.managedDir = argv[++i];
     else if (a.startsWith('--')) throw new Error(`Unknown option ${a}`);
     else opts.positional.push(a);
@@ -122,7 +122,7 @@ export function removeShim(shimPath) {
 export async function runEnroll(argv, { log = console.log } = {}) {
   const opts = parseArgs(argv);
   const [serverArg, code] = opts.positional;
-  if (!serverArg || !code) throw new Error('Usage: pacegate enroll <server-url> <code> [--strict] [--yes]');
+  if (!serverArg || !code) throw new Error('Usage: pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes]');
   let serverUrl;
   try { const u = new URL(serverArg); if (!/^https?:$/.test(u.protocol)) throw new Error(); serverUrl = u.origin + u.pathname.replace(/\/+$/, ''); } catch { throw new Error(`Not a valid http(s) URL: ${serverArg}`); }
   const L = layout(opts.managedDir || managedDir());
@@ -131,12 +131,6 @@ export async function runEnroll(argv, { log = console.log } = {}) {
   const existing = readJsonFile(L.managedSettings);
   const local = /^(localhost|127\.|\[::1\])/.test(new URL(serverUrl).host);
   if (serverUrl.startsWith('http:') && !local) log('WARNING: the server URL is plain http. Device tokens and usage metadata travel unencrypted. Use https in production.');
-
-  // Conflicting telemetry target?
-  const conflicts = findConflicts(existing, telemetryEnv(serverUrl, 'x'));
-  if (conflicts.length && !opts.replaceTelemetry) {
-    throw new Error(`${conflicts.map((c) => c.message).join('\n')}\nPacegate needs Claude Code telemetry to reach ${serverUrl}. Re-run with --replace-telemetry to point it at Pacegate (the old value is restored on uninstall), or forward your collector's Claude Code logs to Pacegate.`);
-  }
 
   const claudeVersion = detectClaudeVersion();
   log(`
@@ -147,9 +141,10 @@ Pacegate enrollment
   Claude Code:      ${claudeVersion || 'not found on PATH (that is ok)'}
 
 What this does:
-  - Turns on Claude Code's built-in OpenTelemetry export to your organization's Pacegate server.
-    Sent: estimated cost, token counts, model, session ids, request timing. NOT sent: prompt text, code, file contents.
-  - Adds Claude Code hooks that check your budget before each prompt and tool call, and a status line.
+  - Adds Claude Code hooks (managed settings, nothing else is changed). They check your budget before each
+    prompt and tool call, and after each turn report token usage read from the session transcript.
+    Sent: model, token counts, message and session ids, timestamps. NOT sent: prompt text, code, file contents.
+  - Does not change Claude Code's telemetry or any env setting.${opts.statusline ? '\n  - Adds a status line segment with your usage.' : ''}
   - Does not read, store or send your Claude login or API keys.
   - The developer on this machine can see their own usage with: pacegate status
   Only enroll machines your organization manages, for developers who have their own Claude seat or a company credential.
@@ -176,7 +171,7 @@ What this does:
     user: reg.user, org_name: reg.org_name, fail_mode: reg.fail_mode, strict: !!opts.strict, notice: reg.notice,
     node_path: nodePath, claude_version: claudeVersion, installed_at: new Date().toISOString(), version: VERSION,
   };
-  // World-readable on purpose: hooks run as the developer, and the same token is already in managed-settings env (OTLP header).
+  // World-readable on purpose: hooks run as the developer and need the token. It is device-scoped and revocable.
   writeJsonAtomic(L.config, config, 0o644);
 
   // 2. backup (first install only)
@@ -187,7 +182,7 @@ What this does:
   }
 
   // 3. merge managed settings
-  const block = { env: telemetryEnv(serverUrl, reg.device_token), ...pacegateHooks(nodePath, L.bin, { strict: !!opts.strict }) };
+  const block = pacegateHooks(nodePath, L.bin, { strict: !!opts.strict, statusline: !!opts.statusline });
   if (claudeVersion && !versionAtLeast(claudeVersion, '2.1.251')) delete block.hooks.PreModelSwitch;
   if (opts.strict && claudeVersion && !versionAtLeast(claudeVersion, '2.1.295')) {
     log(`NOTE: Claude Code ${claudeVersion} ignores "onFailure": "block". Update Claude Code for strict mode to cover hook crashes.`);

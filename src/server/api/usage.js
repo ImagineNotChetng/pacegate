@@ -58,8 +58,8 @@ export default function register(r, ctx) {
       top_users_today: db.all(`SELECT r.user_id, u.name, SUM(usd_micros) AS m, SUM(${TOK}) AS tokens, COUNT(*) AS requests
         FROM requests r JOIN users u ON u.id = r.user_id WHERE ts >= ? GROUP BY r.user_id ORDER BY m DESC LIMIT 10`, dayStart)
         .map((x) => ({ user_id: x.user_id, name: x.name, usd: microsToUsd(x.m), tokens: x.tokens, requests: x.requests })),
-      by_model_today: db.all(`SELECT model, SUM(usd_micros) AS m, SUM(${TOK}) AS tokens, COUNT(*) AS requests FROM requests WHERE ts >= ? GROUP BY model ORDER BY m DESC`, dayStart)
-        .map((x) => ({ model: x.model, usd: microsToUsd(x.m), tokens: x.tokens, requests: x.requests })),
+      by_model_today: db.all(`SELECT model, SUM(usd_micros) AS m, SUM(${TOK}) AS tokens, COUNT(*) AS requests, SUM(price_source = 'unknown') AS unknown FROM requests WHERE ts >= ? GROUP BY model ORDER BY m DESC`, dayStart)
+        .map((x) => ({ model: x.model, usd: microsToUsd(x.m), tokens: x.tokens, requests: x.requests, unknown_price: x.unknown > 0 })),
       recent_activity: db.all('SELECT a.*, u.name AS user_name FROM activity a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 20').map(activityOut),
     };
   });
@@ -91,14 +91,9 @@ export default function register(r, ctx) {
     return { bucket, points: [...map.values()].map((p) => ({ t: p.t, key: p.key, usd: microsToUsd(p.m), tokens: p.tokens, requests: p.requests })) };
   });
 
-  r.get('/api/usage/extras', (req, res, { query }) => {
-    const days = Math.min(Math.max(Number(query.days) || 30, 1), 366);
-    const since = dayKey(new Date(Date.now() - (days - 1) * 86400_000), tz());
-    const rows = query.user_id
-      ? db.all('SELECT * FROM metric_daily WHERE day >= ? AND user_id = ? ORDER BY day', since, Number(query.user_id))
-      : db.all('SELECT * FROM metric_daily WHERE day >= ? ORDER BY day', since);
-    return { items: rows.map((x) => ({ day: x.day, user_id: x.user_id, name: x.name, value: x.value })) };
-  });
+  // Deprecated (12 Dec 2026): Claude Code metrics (lines of code, commits, PRs) came from OpenTelemetry, which Pacegate
+  // no longer uses. Kept so older dashboards keep working; always empty.
+  r.get('/api/usage/extras', () => ({ items: [], deprecated: true }));
 
   r.get('/api/sessions', (req, res, { query }) => {
     const limit = limitParam(query.limit);
@@ -128,7 +123,8 @@ export default function register(r, ctx) {
     const items = rows.slice(0, limit).map((x) => ({
       id: x.id, ts: iso(x.ts), user_id: x.user_id, user_name: x.user_name, session_id: x.session_id, model: x.model, usd: microsToUsd(x.usd_micros),
       input_tokens: x.input_tokens, output_tokens: x.output_tokens, cache_read_tokens: x.cache_read_tokens, cache_creation_tokens: x.cache_creation_tokens,
-      duration_ms: x.duration_ms, query_source: x.query_source,
+      cache_creation_1h_tokens: x.cache_creation_1h_tokens, web_search_requests: x.web_search_requests,
+      duration_ms: x.duration_ms, query_source: x.query_source, price_source: x.price_source,
     }));
     return { items, next_before: rows.length > limit ? items[items.length - 1].id : null };
   });

@@ -161,4 +161,18 @@ CREATE TABLE audit (
 CREATE INDEX audit_ts ON audit(ts);
 `,
   },
+  {
+    id: 2,
+    name: 'hook-metering',
+    // 12 Dec 2026: usage comes from the Stop/SubagentStop hooks reading the session transcript (no OpenTelemetry).
+    // requests.request_id now holds the Claude API message id (msg_...), the de-dup key per device.
+    sql: `
+ALTER TABLE requests ADD COLUMN cache_creation_1h_tokens INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN web_search_requests INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE requests ADD COLUMN price_source TEXT;
+ALTER TABLE devices RENAME COLUMN last_telemetry_at TO last_usage_at;
+DROP TABLE IF EXISTS metric_daily;
+DROP TABLE IF EXISTS metric_series;
+`,
+  },
 ];

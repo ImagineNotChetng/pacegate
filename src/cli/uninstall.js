@@ -14,7 +14,7 @@ export async function runUninstall(argv, { log = console.log } = {}) {
   if (!manifest && !existsSync(L.pg)) { log('Pacegate is not installed on this machine.'); return { removed: false }; }
   if (!opts.yes && process.stdin.isTTY) {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const ok = /^y(es)?$/i.test((await rl.question(`Remove Pacegate hooks, status line and telemetry settings from ${L.managedSettings}? [y/N] `)).trim());
+    const ok = /^y(es)?$/i.test((await rl.question(`Remove Pacegate hooks (and its status line, if any) from ${L.managedSettings}? [y/N] `)).trim());
     rl.close();
     if (!ok) { log('Cancelled.'); process.exitCode = 1; return { removed: false }; }
   }

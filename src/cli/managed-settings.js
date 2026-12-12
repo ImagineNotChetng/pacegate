@@ -2,7 +2,6 @@
 // and undo exactly what was added. Pure functions (no I/O) so they are easy to test.
 import { isPacegateCommand } from '../shared/managed-block.js';
 
-
 const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 
 function stripOurHooks(hooks, binPath) {
@@ -21,38 +20,25 @@ function stripOurHooks(hooks, binPath) {
   return out;
 }
 
-/**
- * Conflicts that need an explicit decision before enrolling: another OTLP collector already configured.
- * Returns [{ key, existing, message }]
- */
-export function findConflicts(existing, wantEnv) {
-  const env = existing?.env || {};
-  const conflicts = [];
-  const ours = wantEnv.OTEL_EXPORTER_OTLP_ENDPOINT;
-  for (const k of ['OTEL_EXPORTER_OTLP_ENDPOINT', 'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT', 'OTEL_EXPORTER_OTLP_METRICS_ENDPOINT']) {
-    if (env[k] != null && env[k] !== '' && env[k] !== ours) {
-      conflicts.push({ key: `env.${k}`, existing: env[k], message: `Managed settings already send Claude Code telemetry to ${env[k]} (${k}). Claude Code exports to one OTLP endpoint.` });
-    }
+/** Put back env values an earlier (2.0 pre-release) install changed. Pacegate no longer sets any env. */
+function restoreEnv(s, envPrev) {
+  if (!s.env || !envPrev) return;
+  for (const [k, prev] of Object.entries(envPrev)) {
+    if (prev === null || prev === undefined) delete s.env[k];
+    else s.env[k] = prev;
   }
-  return conflicts;
+  if (Object.keys(s.env).length === 0) delete s.env;
 }
 
 /**
  * merge(existing, block, binPath, prevManifest) -> { settings, manifest }
- * block = { env, hooks, statusLine }
- * manifest records the previous values of every key we touched (kept from the first install on re-enroll).
+ * block = { hooks, statusLine? }. Only Pacegate hook entries (and the statusLine when asked for) are written.
+ * manifest records the previous statusLine (kept from the first install on re-enroll).
  */
 export function mergeManaged(existing, block, binPath, prevManifest = null) {
   const s = clone(existing) || {};
-  const manifest = prevManifest ? clone(prevManifest) : { env_prev: {}, statusline_prev: undefined, file_existed: existing != null };
-  manifest.env_prev = manifest.env_prev || {};
-
-  // env: set ours, remember previous values (null = key did not exist)
-  s.env = s.env && typeof s.env === 'object' ? s.env : {};
-  for (const [k, v] of Object.entries(block.env || {})) {
-    if (!(k in manifest.env_prev)) manifest.env_prev[k] = k in s.env ? s.env[k] : null;
-    s.env[k] = v;
-  }
+  const manifest = prevManifest ? clone(prevManifest) : { statusline_prev: undefined, file_existed: existing != null };
+  if (manifest.env_prev) { restoreEnv(s, manifest.env_prev); delete manifest.env_prev; }
 
   // hooks: drop any old Pacegate entries, then append ours (other hooks are untouched)
   s.hooks = stripOurHooks(s.hooks || {}, null);
@@ -61,13 +47,18 @@ export function mergeManaged(existing, block, binPath, prevManifest = null) {
   }
   manifest.hook_events = Object.keys(block.hooks || {});
 
-  // statusLine: ours wraps an existing non-Pacegate one (the statusline command runs it and appends our segment)
+  // statusLine (opt-in): ours wraps an existing non-Pacegate one (it runs it and appends our segment)
   if (block.statusLine) {
     const cur = s.statusLine;
     if (manifest.statusline_prev === undefined) {
       manifest.statusline_prev = cur && !isPacegateCommand(cur.command, null) ? cur : null;
     }
     s.statusLine = clone(block.statusLine);
+  } else if (s.statusLine && isPacegateCommand(s.statusLine.command, null)) {
+    // re-enrolled without --statusline: give back what was there before
+    if (manifest.statusline_prev) s.statusLine = manifest.statusline_prev;
+    else delete s.statusLine;
+    manifest.statusline_prev = undefined;
   }
   manifest.bin_path = binPath;
   return { settings: s, manifest };
@@ -76,13 +67,7 @@ export function mergeManaged(existing, block, binPath, prevManifest = null) {
 /** Remove what mergeManaged added, restoring previous values. -> settings object, or null if nothing remains and the file did not exist before. */
 export function unmergeManaged(current, manifest) {
   const s = clone(current) || {};
-  if (s.env && manifest?.env_prev) {
-    for (const [k, prev] of Object.entries(manifest.env_prev)) {
-      if (prev === null || prev === undefined) delete s.env[k];
-      else s.env[k] = prev;
-    }
-    if (Object.keys(s.env).length === 0) delete s.env;
-  }
+  restoreEnv(s, manifest?.env_prev);
   if (s.hooks) {
     s.hooks = stripOurHooks(s.hooks, null);
     if (Object.keys(s.hooks).length === 0) delete s.hooks;

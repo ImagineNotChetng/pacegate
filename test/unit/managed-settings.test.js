@@ -1,55 +1,61 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeManaged, unmergeManaged, findConflicts } from '../../src/cli/managed-settings.js';
-import { telemetryEnv, pacegateHooks, hookCommand } from '../../src/shared/managed-block.js';
+import { mergeManaged, unmergeManaged } from '../../src/cli/managed-settings.js';
+import { pacegateHooks, hookCommand } from '../../src/shared/managed-block.js';
 
 const BIN = '/Library/Application Support/ClaudeCode/pacegate/app/bin/pacegate.js';
-const block = (strict = false) => ({ env: telemetryEnv('https://pg.example.com', 'pgd_tok'), ...pacegateHooks('/usr/local/bin/node', BIN, { strict }) });
+const block = (strict = false, statusline = false) => pacegateHooks('/usr/local/bin/node', BIN, { strict, statusline });
 
 const companyExisting = () => ({
   permissions: { deny: ['Bash(rm -rf /)'] },
-  env: { HTTPS_PROXY: 'http://proxy:3128', OTEL_LOGS_EXPORTER: 'none' },
+  env: { HTTPS_PROXY: 'http://proxy:3128', OTEL_LOGS_EXPORTER: 'none', CLAUDE_CODE_ENABLE_TELEMETRY: '1' },
   hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '/opt/acme/check.sh' }] }] },
   statusLine: { type: 'command', command: '/opt/acme/status.sh' },
   companyAnnouncements: ['hello'],
 });
 
-test('merge keeps every existing key and hook', () => {
-  const { settings, manifest } = mergeManaged(companyExisting(), block(), BIN);
-  assert.deepEqual(settings.permissions, { deny: ['Bash(rm -rf /)'] });
-  assert.equal(settings.env.HTTPS_PROXY, 'http://proxy:3128');
-  assert.equal(settings.env.OTEL_LOGS_EXPORTER, 'otlp');
-  assert.equal(settings.env.OTEL_EXPORTER_OTLP_PROTOCOL, 'http/json');
+test('merge writes only hook entries: env, telemetry and statusLine untouched', () => {
+  const orig = companyExisting();
+  const { settings, manifest } = mergeManaged(orig, block(), BIN);
+  assert.deepEqual(Object.keys(settings).sort(), Object.keys(orig).sort(), 'no new top-level keys');
+  assert.deepEqual(settings.env, orig.env);
+  assert.deepEqual(settings.statusLine, orig.statusLine);
+  assert.deepEqual(settings.permissions, orig.permissions);
   assert.equal(settings.hooks.PreToolUse.length, 2);
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, '/opt/acme/check.sh');
-  assert.ok(settings.hooks.UserPromptSubmit[0].hooks[0].command.includes(BIN));
-  assert.ok(settings.statusLine.command.includes(BIN));
-  assert.deepEqual(settings.companyAnnouncements, ['hello']);
-  assert.equal(settings.allowManagedHooksOnly, undefined, 'never set by default');
-  assert.equal(manifest.env_prev.OTEL_LOGS_EXPORTER, 'none');
-  assert.equal(manifest.env_prev.OTEL_EXPORTER_OTLP_ENDPOINT, null);
-  assert.deepEqual(manifest.statusline_prev, { type: 'command', command: '/opt/acme/status.sh' });
+  for (const e of ['SessionStart', 'UserPromptSubmit', 'PreModelSwitch', 'Stop', 'SubagentStop', 'PreCompact', 'SessionEnd']) assert.ok(settings.hooks[e][0].hooks[0].command.includes(BIN), e);
+  assert.match(settings.hooks.Stop[0].hooks[0].command, / hook usage$/);
+  assert.equal(settings.allowManagedHooksOnly, undefined, 'never set');
+  assert.equal(manifest.env_prev, undefined);
   assert.equal(manifest.file_existed, true);
-});
-
-test('re-enroll is idempotent and keeps the ORIGINAL previous values', () => {
-  const first = mergeManaged(companyExisting(), block(), BIN);
-  const second = mergeManaged(first.settings, { ...block(), env: telemetryEnv('https://pg.example.com', 'pgd_new') }, BIN, first.manifest);
-  assert.equal(second.settings.hooks.PreToolUse.length, 2, 'no duplicate hooks');
-  assert.equal(second.settings.hooks.UserPromptSubmit.length, 1);
-  assert.equal(second.settings.env.OTEL_EXPORTER_OTLP_HEADERS, 'Authorization=Bearer pgd_new');
-  assert.equal(second.manifest.env_prev.OTEL_LOGS_EXPORTER, 'none');
-  assert.deepEqual(second.manifest.statusline_prev, { type: 'command', command: '/opt/acme/status.sh' });
-});
-
-test('unmerge restores the original exactly', () => {
-  const orig = companyExisting();
-  const { settings, manifest } = mergeManaged(orig, block(true), BIN);
   assert.deepEqual(unmergeManaged(settings, manifest), orig);
 });
 
-test('fresh file: unmerge returns null so the file can be deleted', () => {
+test('--statusline wraps the existing one; re-enroll without it gives it back', () => {
+  const first = mergeManaged(companyExisting(), block(false, true), BIN);
+  assert.ok(first.settings.statusLine.command.includes(BIN));
+  assert.deepEqual(first.manifest.statusline_prev, { type: 'command', command: '/opt/acme/status.sh' });
+  const again = mergeManaged(first.settings, block(false, true), BIN, first.manifest);
+  assert.deepEqual(again.manifest.statusline_prev, { type: 'command', command: '/opt/acme/status.sh' }, 'keeps the ORIGINAL previous value');
+  assert.equal(again.settings.hooks.UserPromptSubmit.length, 1, 'no duplicate hooks');
+  const off = mergeManaged(again.settings, block(), BIN, again.manifest);
+  assert.deepEqual(off.settings.statusLine, { type: 'command', command: '/opt/acme/status.sh' });
+  assert.deepEqual(unmergeManaged(off.settings, off.manifest), companyExisting());
+});
+
+test('upgrade from a pre-release install that set telemetry env: env is restored', () => {
+  const orig = { env: { HTTPS_PROXY: 'p', OTEL_LOGS_EXPORTER: 'none' } };
+  const old = { env: { HTTPS_PROXY: 'p', OTEL_LOGS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_ENDPOINT: 'https://pg' }, hooks: {} };
+  const oldManifest = { env_prev: { OTEL_LOGS_EXPORTER: 'none', OTEL_EXPORTER_OTLP_ENDPOINT: null }, file_existed: true };
+  const { settings, manifest } = mergeManaged(old, block(), BIN, oldManifest);
+  assert.deepEqual(settings.env, orig.env);
+  assert.equal(manifest.env_prev, undefined);
+  assert.deepEqual(unmergeManaged(old, oldManifest), { env: orig.env }, 'uninstall of an old install too');
+});
+
+test('fresh file: only hooks; unmerge returns null so the file can be deleted', () => {
   const { settings, manifest } = mergeManaged(null, block(), BIN);
+  assert.deepEqual(Object.keys(settings), ['hooks']);
   assert.equal(manifest.file_existed, false);
   assert.equal(unmergeManaged(settings, manifest), null);
 });
@@ -57,25 +63,19 @@ test('fresh file: unmerge returns null so the file can be deleted', () => {
 test('unmerge keeps keys an admin added after install', () => {
   const { settings, manifest } = mergeManaged(null, block(), BIN);
   settings.model = 'sonnet';
-  settings.hooks.Stop = [{ hooks: [{ type: 'command', command: 'echo stop' }] }];
+  settings.hooks.Stop.push({ hooks: [{ type: 'command', command: 'echo stop' }] });
   const out = unmergeManaged(settings, manifest);
   assert.deepEqual(out, { model: 'sonnet', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo stop' }] }] } });
 });
 
-test('strict mode adds onFailure: block (not on SessionStart)', () => {
+test('strict mode adds onFailure: block to gate hooks only, never to usage hooks', () => {
   const b = block(true);
   assert.equal(b.hooks.UserPromptSubmit[0].hooks[0].onFailure, 'block');
   assert.equal(b.hooks.PreToolUse[0].hooks[0].onFailure, 'block');
-  assert.equal(b.hooks.SessionStart[0].hooks[0].onFailure, undefined);
+  assert.equal(b.hooks.PreModelSwitch[0].hooks[0].onFailure, 'block');
+  for (const e of ['SessionStart', 'Stop', 'SubagentStop', 'PreCompact', 'SessionEnd']) assert.equal(b.hooks[e][0].hooks[0].onFailure, undefined, e);
   assert.equal(block(false).hooks.UserPromptSubmit[0].hooks[0].onFailure, undefined);
-});
-
-test('conflicting OTLP endpoint is detected', () => {
-  const want = telemetryEnv('https://pg.example.com', 't');
-  assert.equal(findConflicts({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp' } }, want).length, 1);
-  assert.equal(findConflicts({ env: { OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://x' } }, want).length, 1);
-  assert.equal(findConflicts({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://pg.example.com' } }, want).length, 0);
-  assert.equal(findConflicts(null, want).length, 0);
+  assert.equal(b.statusLine, undefined, 'statusLine only on request');
 });
 
 test('hook command quotes paths with spaces and uses an absolute node', () => {

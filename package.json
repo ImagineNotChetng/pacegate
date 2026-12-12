@@ -19,7 +19,7 @@
     "lint": "node scripts/lint.js",
     "build:dashboard": "node scripts/build-dashboard.js"
   },
-  "keywords": ["claude-code", "budgets", "opentelemetry", "usage", "governance", "hooks", "self-hosted"],
+  "keywords": ["claude-code", "budgets", "usage", "governance", "hooks", "self-hosted"],
   "repository": { "type": "git", "url": "git+https://github.com/farisbasha/pacegate.git" },
   "homepage": "https://github.com/farisbasha/pacegate#readme",
   "bugs": { "url": "https://github.com/farisbasha/pacegate/issues" },

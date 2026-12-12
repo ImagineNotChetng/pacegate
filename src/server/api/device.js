@@ -1,13 +1,11 @@
-// Device-facing API: enrollment, hook decisions, self-view, OTLP receiver.
-import { HttpError, readBody } from '../http.js';
+// Device-facing API: enrollment, hook decisions, self-view, usage reports from the hook.
+import { HttpError } from '../http.js';
 import { parse } from '../../shared/schema.js';
 import { normalizeCode, sha256, randomToken, RateLimiter } from '../auth.js';
 import { decide, UsageCtx, loadUser, evaluateUser } from '../policy.js';
-import { ingestLogs, ingestMetrics } from '../otlp.js';
+import { ingestUsage, MAX_RECORDS } from '../usage.js';
 import { microsToUsd } from '../../shared/money.js';
 import { publicUrl } from './users.js';
-
-const OTLP_LIMIT = 5 * 1024 * 1024;
 
 export default function register(r, ctx) {
   const { db, live, alerts } = ctx;
@@ -94,7 +92,7 @@ export default function register(r, ctx) {
   r.get('/api/v1/me', (req, res, { device }) => {
     const out = decide(db, device, { event: 'tool' });
     const s = db.settings();
-    const dev = db.get('SELECT last_telemetry_at, created_at FROM devices WHERE id = ?', device.device_id);
+    const dev = db.get('SELECT last_usage_at, created_at FROM devices WHERE id = ?', device.device_id);
     db.run('UPDATE devices SET last_seen_at = ? WHERE id = ?', new Date().toISOString(), device.device_id);
     // Self-view: decision reflects what the next prompt would get (minus model rules, which depend on the session).
     const st = out.response.budgets.some((b) => b.state === 'block') || out.user.status === 'paused' ? 'block'
@@ -104,41 +102,29 @@ export default function register(r, ctx) {
       pause_message: out.user.pause_message,
       user: { id: out.user.id, name: out.user.name, team: out.user.team_name ?? null },
       org_name: s.org_name, timezone: s.timezone, usage: out.usage,
-      device: { id: device.device_id, created_at: dev.created_at, last_telemetry_at: dev.last_telemetry_at },
+      device: { id: device.device_id, created_at: dev.created_at, last_usage_at: dev.last_usage_at },
     };
   }, { auth: 'device' });
 
-  const otlpJson = async (req) => {
-    const ct = String(req.headers['content-type'] || '');
-    if (ct.includes('protobuf')) throw new HttpError(415, 'unsupported_media_type', 'Pacegate accepts OTLP/HTTP JSON only. Set OTEL_EXPORTER_OTLP_PROTOCOL=http/json.');
-    const buf = await readBody(req, OTLP_LIMIT);
-    try { return JSON.parse(buf.toString('utf8') || '{}'); } catch { throw new HttpError(400, 'bad_request', 'Malformed OTLP JSON'); }
-  };
-
-  r.post('/v1/logs', async (req, res, { device }) => {
-    const payload = await otlpJson(req);
-    const out = ingestLogs(db, device, payload);
-    if (out.requests.length) {
-      for (const row of out.requests) {
-        live.broadcast('request', {
-          ts: new Date(row.ts).toISOString(), user_id: row.user_id, user_name: device.user_name, session_id: row.session_id, model: row.model,
-          usd: microsToUsd(row.usd_micros), tokens: row.input_tokens + row.output_tokens + row.cache_read_tokens + row.cache_creation_tokens,
-          input_tokens: row.input_tokens, output_tokens: row.output_tokens,
-        });
-      }
+  r.post('/api/v1/usage', (req, res, { device, body }) => {
+    const records = body?.records;
+    if (!Array.isArray(records)) throw new HttpError(400, 'bad_request', 'Body must be {"records": [...]}');
+    if (records.length > MAX_RECORDS) throw new HttpError(413, 'payload_too_large', `At most ${MAX_RECORDS} records per request`);
+    const out = ingestUsage(db, device, records);
+    for (const row of out.inserted) {
+      live.broadcast('request', {
+        ts: new Date(row.ts).toISOString(), user_id: row.user_id, user_name: device.user_name, session_id: row.session_id, model: row.model,
+        usd: microsToUsd(row.usd_micros), tokens: row.tokens, input_tokens: row.input_tokens, output_tokens: row.output_tokens,
+        price_source: row.price_source,
+      });
+    }
+    if (out.inserted.length || out.updated) {
       const user = loadUser(db, device.user_id);
       try {
         alerts.budgetCrossings(user, evaluateUser(new UsageCtx(db), user));
         for (const sid of out.sessions) alerts.runaway(user, sid);
       } catch (e) { ctx.log('alert evaluation failed', e.message); }
     }
-    return { partialSuccess: {} };
-  }, { auth: 'device', rawBody: true });
-
-  r.post('/v1/metrics', async (req, res, { device }) => {
-    ingestMetrics(db, device, await otlpJson(req));
-    return { partialSuccess: {} };
-  }, { auth: 'device', rawBody: true });
-
-  r.post('/v1/traces', () => ({ partialSuccess: {} }), { auth: 'device', rawBody: true });
+    return { accepted: out.inserted.length, updated: out.updated, duplicates: out.duplicates, skipped: out.skipped };
+  }, { auth: 'device', bodyLimit: 2 * 1024 * 1024 });
 }

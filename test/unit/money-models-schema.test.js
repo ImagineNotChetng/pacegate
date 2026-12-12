@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { usdToMicros, microsToUsd, formatUsd, formatTokens, priceMicros } from '../../src/shared/money.js';
+import { usdToMicros, microsToUsd, formatUsd, formatTokens } from '../../src/shared/money.js';
 import { modelMatches, modelAllowed } from '../../src/shared/models.js';
 import { validate, parse, ValidationError } from '../../src/shared/schema.js';
 
@@ -21,14 +21,6 @@ test('money: formatting', () => {
   assert.equal(formatTokens(950), '950');
   assert.equal(formatTokens(12345), '12k');
   assert.equal(formatTokens(1_200_000), '1.2M');
-});
-
-test('money: custom pricing per million tokens', () => {
-  const pricing = { opus: { input: 15, output: 75, cache_read: 1.5, cache_write: 18.75 }, sonnet: { input: 3, output: 15 } };
-  assert.equal(priceMicros(pricing, 'claude-opus-4-7', { input: 1_000_000, output: 0 }), 15_000_000);
-  assert.equal(priceMicros(pricing, 'claude-sonnet-4-6', { input: 1000, output: 1000 }), 18_000);
-  assert.equal(priceMicros(pricing, 'claude-haiku-4-5', { input: 1000 }), null);
-  assert.equal(priceMicros(null, 'x', {}), null);
 });
 
 test('models: substring and glob matching', () => {

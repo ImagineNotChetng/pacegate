@@ -1,9 +1,9 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startApp, client, adminClient, enrolledUser, apiRequestLog, postOtlp, fixture, tmp } from '../helpers.js';
+import { startApp, client, adminClient, enrolledUser, usageRecord, postUsage, tmp, TRANSCRIPT_FIXTURE } from '../helpers.js';
+import { recordsFromText, dedupRecords } from '../../src/cli/usage.js';
 
 let app, admin;
 before(async () => { app = await startApp(); admin = await adminClient(app); });
@@ -35,45 +35,72 @@ test('enroll codes are single-use, hashed, and expire', async () => {
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM devices WHERE token_hash = ?', body.device_token).n, 0, 'token stored hashed');
 });
 
-test('real Claude Code OTLP fixture is ingested (metadata only) and deduplicated', async () => {
+test('real Claude Code 2.1.346 transcript: usage records match Claude Code\'s own cost-state, metadata only, de-duplicated', async () => {
   const d = await enrolledUser(app, admin, { name: 'Fixture' });
-  const logs = fixture('otlp-logs-claude-2.1.346.json');
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', logs)).status, 200);
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', logs)).status, 200, 'retry');
-  const rows = app.db.all('SELECT * FROM requests WHERE user_id = ?', d.userId);
-  assert.equal(rows.length, 1, 'deduplicated by request_id');
-  assert.equal(rows[0].model, 'claude-haiku-4-5');
-  assert.equal(rows[0].usd_micros, 1328);
-  assert.equal(rows[0].input_tokens, 1200);
-  assert.equal(rows[0].output_tokens, 7);
-  assert.equal(rows[0].cache_read_tokens, 300);
-  assert.equal(rows[0].cache_creation_tokens, 50);
-  assert.equal(rows[0].session_id, '11111111-2222-4333-8444-555555555555');
+  const main = readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8');
+  const sub = readFileSync(join(TRANSCRIPT_FIXTURE, 'session', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), 'utf8');
+  const lines = recordsFromText(main + sub);
+  assert.equal(lines.length, 6, 'one line per content block: msg_fake_1 has two');
+  const records = dedupRecords(lines);
+  assert.equal(records.length, 5);
+  assert.ok(records.find((r) => r.sidechain).id === 'msg_fake_4_sub', 'subagent usage comes from its own transcript');
+  const payload = JSON.stringify(records);
+  assert.doesNotMatch(payload, /SECRET-PROMPT-TEXT|acme-repo|echo/, 'no prompt text, tool input or paths');
+  let r = await postUsage(app, d.token, records);
+  assert.deepEqual(r.json, { accepted: 5, updated: 0, duplicates: 0, skipped: 0 });
+  r = await postUsage(app, d.token, records);
+  assert.equal(r.json.duplicates, 5, 'retry / second reader is de-duplicated');
+  // Oracle: the cost-state line Claude Code itself wrote at session end.
+  const cost = main.trim().split('\n').map((l) => JSON.parse(l)).find((o) => o.type === 'cost-state');
+  const mu = cost.modelUsage['claude-sonnet-4-6'];
+  const sum = app.db.get(`SELECT SUM(input_tokens) i, SUM(output_tokens) o, SUM(cache_read_tokens) cr, SUM(cache_creation_tokens) cw,
+    SUM(cache_creation_1h_tokens) cw1h, SUM(usd_micros) m, COUNT(*) n FROM requests WHERE user_id = ?`, d.userId);
+  assert.deepEqual([sum.i, sum.o, sum.cr, sum.cw, sum.cw1h], [mu.inputTokens, mu.outputTokens, mu.cacheReadInputTokens, mu.cacheCreationInputTokens, mu.cacheCreationEphemeral1hInputTokens]);
+  assert.ok(Math.abs(sum.m - cost.totalCostUSD * 1e6) <= sum.n, 'built-in Sonnet 4.6 prices reproduce Claude Code\'s estimate (5m and 1h cache writes priced apart; rounding is per request)');
+  const rows = app.db.all('SELECT * FROM requests WHERE user_id = ? ORDER BY id', d.userId);
+  assert.ok(rows.every((x) => x.price_source === 'builtin' && x.model === 'claude-sonnet-4-6' && x.session_id === 'd0d957d8-d8e3-4609-a472-9253fa48214f'));
+  assert.deepEqual(rows.map((x) => `${x.request_id}:${x.query_source}`).sort(), ['msg_fake_1_bash:main', 'msg_fake_2_agent:main', 'msg_fake_3_final:main', 'msg_fake_4_sub:subagent', 'msg_fake_5_final:main']);
+  assert.equal(app.db.get('SELECT last_model FROM sessions WHERE id = ?', 'd0d957d8-d8e3-4609-a472-9253fa48214f').last_model, 'claude-sonnet-4-6');
   const dump = JSON.stringify(app.db.all('SELECT * FROM requests')) + JSON.stringify(app.db.all('SELECT * FROM sessions'));
-  assert.doesNotMatch(dump, /REDACTED|prompt/i);
-  const metrics = fixture('otlp-metrics-claude-2.1.346.json');
-  assert.equal((await postOtlp(app, d.token, '/v1/metrics', metrics)).status, 200);
-  const m = Object.fromEntries(app.db.all('SELECT name, value FROM metric_daily WHERE user_id = ?', d.userId).map((x) => [x.name, x.value]));
-  assert.equal(m['claude_code.session.count'], 1);
-  assert.ok(Math.abs(m['claude_code.cost.usage'] - 0.0013275) < 1e-9);
-  const ex = await admin.get(`/api/usage/extras?user_id=${d.userId}`);
-  assert.ok(ex.json.items.length >= 3);
+  assert.doesNotMatch(dump, /SECRET|acme-repo/);
+  const dev = (await admin.get(`/api/devices?user_id=${d.userId}`)).json.items[0];
+  assert.ok(dev.last_usage_at && dev.last_telemetry_at === dev.last_usage_at);
 });
 
-test('OTLP edge cases: gzip, protobuf 415, bad token 401, malformed 400, cumulative metrics', async () => {
+test('usage endpoint: auth, validation, partial counts update, unknown and custom pricing', async () => {
   const d = await enrolledUser(app, admin, { name: 'Edge' });
-  const gz = gzipSync(JSON.stringify(apiRequestLog({ cost: 0.5 })));
-  const r = await fetch(`${app.url}/v1/logs`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip', Authorization: `Bearer ${d.token}` }, body: gz });
-  assert.equal(r.status, 200);
-  assert.equal(app.db.get('SELECT SUM(usd_micros) AS m FROM requests WHERE user_id = ?', d.userId).m, 500000);
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', 'x', { 'Content-Type': 'application/x-protobuf' })).status, 415);
-  assert.equal((await postOtlp(app, 'pgd_' + 'x'.repeat(40), '/v1/logs', {})).status, 401);
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', '{bad')).status, 400);
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', { resourceLogs: 'nope' })).status, 200);
-  const cum = (v) => ({ resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: 'claude_code.lines_of_code.count', sum: { aggregationTemporality: 2, dataPoints: [{ asDouble: v, timeUnixNano: String(Date.now() * 1e6), attributes: [{ key: 'type', value: { stringValue: 'added' } }] }] } }] }] }] });
-  await postOtlp(app, d.token, '/v1/metrics', cum(10));
-  await postOtlp(app, d.token, '/v1/metrics', cum(25));
-  assert.equal(app.db.get("SELECT value FROM metric_daily WHERE user_id = ? AND name = 'claude_code.lines_of_code.count'", d.userId).value, 25);
+  assert.equal((await postUsage(app, 'pgd_' + 'x'.repeat(40), [usageRecord()])).status, 401);
+  assert.equal((await postUsage(app, d.token, { nope: 1 })).status, 400);
+  assert.equal((await postUsage(app, d.token, '{bad')).status, 400);
+  assert.equal((await postUsage(app, d.token, Array.from({ length: 1001 }, () => usageRecord()))).status, 413);
+  let r = await postUsage(app, d.token, [{ id: 'x' }, { model: 'm' }, 'junk', usageRecord({ input: 0, cost: 0 }), usageRecord({ cost: 0.5, id: 'msg_part', output: 1 })]);
+  assert.deepEqual(r.json, { accepted: 1, updated: 0, duplicates: 0, skipped: 4 });
+  // the same message seen again with higher counts (read while still being written) updates the row
+  r = await postUsage(app, d.token, [usageRecord({ cost: 0.5, id: 'msg_part', output: 200 })]);
+  assert.equal(r.json.updated, 1);
+  const row = app.db.get("SELECT * FROM requests WHERE request_id = 'msg_part'");
+  assert.equal(row.output_tokens, 200);
+  assert.equal(row.usd_micros, 500_000 + 200 * 5);
+  // unknown model: counted, flagged, priced at the most expensive known rate
+  await postUsage(app, d.token, [{ id: 'msg_unk', model: 'claude-nova-9', input_tokens: 1_000_000, output_tokens: 0 }]);
+  const unk = app.db.get("SELECT * FROM requests WHERE request_id = 'msg_unk'");
+  assert.equal(unk.price_source, 'unknown');
+  assert.equal(unk.usd_micros, 15_000_000);
+  const reqs = await admin.get(`/api/requests?user_id=${d.userId}`);
+  assert.equal(reqs.json.items.find((x) => x.model === 'claude-nova-9').price_source, 'unknown');
+  const u = await admin.get(`/api/users/${d.userId}`);
+  assert.equal(u.json.by_model.find((x) => x.model === 'claude-nova-9').unknown_price, true);
+  // custom pricing wins (longest matching key)
+  await admin.patch('/api/settings', { pricing: { opus: { input: 100 }, 'opus-4-7': { input: 7, cache_write_1h: 9 } } });
+  await postUsage(app, d.token, [{ id: 'msg_cus', model: 'claude-opus-4-7', input_tokens: 1_000_000, cache_creation_tokens: 1_000_000, cache_creation_1h_tokens: 1_000_000 }]);
+  const cus = app.db.get("SELECT * FROM requests WHERE request_id = 'msg_cus'");
+  assert.equal(cus.price_source, 'custom');
+  assert.equal(cus.usd_micros, 16_000_000);
+  await admin.patch('/api/settings', { pricing: null });
+  const pr = await admin.get('/api/pricing');
+  assert.equal(pr.json.models['opus-4.7'].output, 25);
+  assert.equal(pr.json.unknown_model.output, 75);
+  assert.deepEqual((await admin.get('/api/usage/extras')).json.items, [], 'deprecated, always empty');
 });
 
 test('decide: allow -> warn -> block, pause, tool decisions, model rules', async () => {
@@ -82,12 +109,12 @@ test('decide: allow -> warn -> block, pause, tool decisions, model rules', async
   assert.equal(r.json.decision, 'allow');
   assert.equal(r.json.fail_mode, 'open');
   assert.match(r.json.statusline, /\$0\.00 \/ \$10\.00 today/);
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 8.5, session: 's1' }));
+  await postUsage(app, d.token, usageRecord({ cost: 8.5, session: 's1' }));
   r = await decide(d.token, { event: 'prompt', session_id: 's1' });
   assert.equal(r.json.decision, 'warn');
   assert.match(r.json.reason, /85% of your \$10\.00\/day used/);
   assert.equal(r.json.tool_decision, 'allow');
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 2, session: 's1' }));
+  await postUsage(app, d.token, usageRecord({ cost: 2, session: 's1' }));
   r = await decide(d.token, { event: 'prompt', session_id: 's1' });
   assert.equal(r.json.decision, 'block');
   assert.match(r.json.reason, /Daily budget reached .*\$10\.50 \/ \$10\.00 estimated\. Resets/);
@@ -120,8 +147,8 @@ test('decide: allow -> warn -> block, pause, tool decisions, model rules', async
   assert.match(r.json.reason, /not allowed/);
   r = await decide(d.token, { event: 'model_switch', to_model: 'claude-haiku-4-5' });
   assert.equal(r.json.decision, 'allow');
-  // session model learned from telemetry (s1 used sonnet): allowed; opus session blocked on prompt and tools
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 0.01, session: 's-opus', model: 'claude-opus-4-7' }));
+  // session model learned from usage reports (s1 used haiku): allowed; opus session blocked on prompt and tools
+  await postUsage(app, d.token, usageRecord({ cost: 0.01, session: 's-opus', model: 'claude-opus-4-7' }));
   r = await decide(d.token, { event: 'prompt', session_id: 's-opus' });
   assert.equal(r.json.decision, 'block');
   r = await decide(d.token, { event: 'tool', session_id: 's-opus' });
@@ -145,8 +172,8 @@ test('team pooled vs per-member budgets, org budgets, token budgets', async () =
   const a = await enrolledUser(app, admin, { name: 'PoolA', team_id: t.json.id });
   const b = await enrolledUser(app, admin, { name: 'PoolB', team_id: t.json.id });
   await admin.post('/api/budgets', { scope: 'team', subject_id: t.json.id, per_member: false, metric: 'usd', period: 'week', limit: 10 });
-  await postOtlp(app, a.token, '/v1/logs', apiRequestLog({ cost: 6 }));
-  await postOtlp(app, b.token, '/v1/logs', apiRequestLog({ cost: 5 }));
+  await postUsage(app, a.token, usageRecord({ cost: 6 }));
+  await postUsage(app, b.token, usageRecord({ cost: 5 }));
   assert.equal((await decide(a.token, { event: 'prompt' })).json.decision, 'block', 'pooled: 11 > 10');
   assert.equal((await decide(b.token, { event: 'prompt' })).json.decision, 'block');
   const tb = (await admin.get('/api/budgets')).json.items.find((x) => x.scope === 'team' && x.subject_id === t.json.id);
@@ -164,7 +191,7 @@ test('team pooled vs per-member budgets, org budgets, token budgets', async () =
 
 test('overview, users list, timeseries, sessions, requests, CSV export, audit', async () => {
   const near = await enrolledUser(app, admin, { name: 'Near', budget: { metric: 'usd', period: 'day', limit: 1 } });
-  await postOtlp(app, near.token, '/v1/logs', apiRequestLog({ cost: 0.9 }));
+  await postUsage(app, near.token, usageRecord({ cost: 0.9 }));
   const ov = await admin.get('/api/overview');
   assert.equal(ov.status, 200);
   assert.equal(ov.json.estimated, true);
@@ -218,17 +245,17 @@ test('timeseries puts usage on the org-local day in a half-hour timezone', async
 
 test('CSV cells are protected against formula injection', async () => {
   const d = await enrolledUser(app, admin, { name: '=HYPERLINK("http://evil")' });
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 0.01 }));
+  await postUsage(app, d.token, usageRecord({ cost: 0.01 }));
   const csv = await admin.get('/api/export/requests.csv');
   assert.match(csv.text, /"'=HYPERLINK\(""http:\/\/evil""\)"/);
 });
 
 test('DSAR delete erases user data; revoked device is rejected', async () => {
   const d = await enrolledUser(app, admin, { name: 'Leaver' });
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 1 }));
+  await postUsage(app, d.token, usageRecord({ cost: 1 }));
   const dev = (await admin.get(`/api/devices?user_id=${d.userId}`)).json.items[0];
   assert.equal((await admin.del(`/api/devices/${dev.id}`)).status, 204);
-  assert.equal((await postOtlp(app, d.token, '/v1/logs', apiRequestLog())).status, 401);
+  assert.equal((await postUsage(app, d.token, usageRecord())).status, 401);
   assert.equal((await decide(d.token, { event: 'prompt' })).status, 401);
   assert.equal((await admin.del(`/api/users/${d.userId}`)).status, 204);
   for (const t of ['requests', 'sessions', 'devices', 'activity']) assert.equal(app.db.get(`SELECT COUNT(*) AS n FROM ${t} WHERE user_id = ?`, d.userId).n, 0, t);
@@ -252,9 +279,9 @@ test('settings validation and webhooks (slack + json) with dedup', async () => {
     const t = await admin.post('/api/alerts/test', { webhook_id: s.json.alerts.webhooks[0].id });
     assert.equal(t.json.ok, true);
     const d = await enrolledUser(app, admin, { name: 'Alerty', budget: { metric: 'usd', period: 'day', limit: 2 } });
-    await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 1.7, session: 'run-1' }));
-    await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 1.5, session: 'run-1' }));
-    await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 0.1, session: 'run-1' }));
+    await postUsage(app, d.token, usageRecord({ cost: 1.7, session: 'run-1' }));
+    await postUsage(app, d.token, usageRecord({ cost: 1.5, session: 'run-1' }));
+    await postUsage(app, d.token, usageRecord({ cost: 0.1, session: 'run-1' }));
     await app.alerts.drain();
     const slack = hits.filter((h) => h.url === '/slack').map((h) => h.body.text);
     const json = hits.filter((h) => h.url === '/json').map((h) => h.body);
@@ -274,7 +301,7 @@ test('SSE live feed requires admin and streams request events', async () => {
   assert.equal(res.headers.get('content-type'), 'text/event-stream; charset=utf-8');
   const reader = res.body.getReader();
   const d = await enrolledUser(app, admin, { name: 'Live' });
-  await postOtlp(app, d.token, '/v1/logs', apiRequestLog({ cost: 0.25, model: 'claude-sonnet-4-6' }));
+  await postUsage(app, d.token, usageRecord({ cost: 0.25, model: 'claude-haiku-4-5' }));
   let text = '';
   const deadline = Date.now() + 3000;
   while (!text.includes('event: request') && Date.now() < deadline) {
@@ -286,7 +313,7 @@ test('SSE live feed requires admin and streams request events', async () => {
   const m = /event: request\ndata: (.*)\n/.exec(text);
   assert.ok(m, text);
   const ev = JSON.parse(m[1]);
-  assert.equal(ev.user_name, 'Live'); assert.equal(ev.usd, 0.25); assert.equal(ev.model, 'claude-sonnet-4-6');
+  assert.equal(ev.user_name, 'Live'); assert.equal(ev.usd, 0.25); assert.equal(ev.model, 'claude-haiku-4-5'); assert.equal(ev.price_source, 'builtin');
 });
 
 test('healthz, metrics auth, static placeholder and dashboard serving', async () => {

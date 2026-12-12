@@ -4,6 +4,7 @@ import { parse, ValidationError } from '../../shared/schema.js';
 import { isValidTimeZone } from '../../shared/windows.js';
 import { budgetRow, parseList } from '../policy.js';
 import { randomToken } from '../auth.js';
+import { BUILTIN_PRICES, FAST_PRICES, UNKNOWN_MODEL_PRICE, WEB_SEARCH_USD, US_GEO_MULTIPLIER } from '../../shared/pricing.js';
 import { audit, intParam, limitParam, notFound, iso, json } from './util.js';
 
 const MODELS = { type: 'array', nullable: true, maxItems: 50, items: { type: 'string', min: 1, maxLen: 80, pattern: /^[A-Za-z0-9._*:\-[\]/@]+$/ } };
@@ -18,7 +19,7 @@ function checkPricing(p) {
     if (!k || k.length > 80) return 'model keys must be 1-80 characters';
     const v = p[k];
     if (!v || typeof v !== 'object') return `${k}: must be an object`;
-    for (const f of ['input', 'output', 'cache_read', 'cache_write']) {
+    for (const f of ['input', 'output', 'cache_read', 'cache_write', 'cache_write_1h']) {
       if (v[f] != null && (typeof v[f] !== 'number' || v[f] < 0 || v[f] > PRICE.max)) return `${k}.${f}: must be a number 0-10000`;
     }
   }
@@ -45,6 +46,13 @@ export default function register(r, ctx) {
 
   // ---------- settings ----------
   r.get('/api/settings', () => db.settings());
+  // Built-in price table used when settings.pricing has no matching key (USD per million tokens).
+  r.get('/api/pricing', () => ({
+    source: 'https://platform.claude.com/docs/en/about-claude/pricing', checked: '2026-12-12',
+    models: BUILTIN_PRICES, fast_mode: FAST_PRICES, unknown_model: UNKNOWN_MODEL_PRICE,
+    web_search_usd_each: WEB_SEARCH_USD, us_inference_geo_multiplier: US_GEO_MULTIPLIER,
+    custom: db.settings().pricing,
+  }));
   r.patch('/api/settings', (req, res, { admin, body }) => {
     const v = parse({
       org_name: { type: 'string', min: 1, maxLen: 100 },

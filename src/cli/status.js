@@ -25,7 +25,7 @@ export async function runStatus(argv = [], { log = console.log } = {}) {
   lines.push(`Pacegate · ${me.org_name || cfg.org_name} · ${me.user?.name || cfg.user?.name}${me.user?.team ? ` (team ${me.user.team})` : ''}`);
   lines.push(`Status: ${me.status === 'paused' ? `PAUSED by your admin${me.pause_message ? ` - ${me.pause_message}` : ''}` : me.decision === 'block' ? 'LIMIT REACHED' : me.decision === 'warn' ? 'near a limit' : 'ok'}`);
   if (me.usage) {
-    lines.push('', 'Your usage (estimated, from Claude Code\'s own cost estimate):');
+    lines.push('', 'Your usage (estimated from token counts at list prices):');
     for (const p of ['day', 'week', 'month']) {
       const u = me.usage[p];
       lines.push(`  ${p.padEnd(6)} ${formatUsd(u.usd).padStart(10)}  ${formatAmount('tokens', u.tokens).padStart(16)}  ${String(u.requests).padStart(6)} requests`);
@@ -40,7 +40,8 @@ export async function runStatus(argv = [], { log = console.log } = {}) {
   lines.push('', `Models: ${me.allowed_models ? me.allowed_models.join(', ') || 'none' : 'all allowed'}`);
   lines.push(`If the server is unreachable: ${cfg.strict || me.fail_mode === 'closed' ? 'prompts are BLOCKED (strict mode)' : 'Claude Code keeps working (guardrail mode)'}`);
   lines.push('', 'What your organization sees:', `  ${me.notice || cfg.notice}`);
-  lines.push('  Collected: estimated cost, token counts, model, session ids, request timing, device name. Not collected: prompts, code, file contents.');
+  lines.push('  Collected: model, token counts (so estimated cost), message and session ids, timestamps, device name. Not collected: prompts, code, file contents.');
+  lines.push('  How: Claude Code hooks read the token counts of each reply from your local session transcript after each turn.');
   log(lines.join('\n'));
   return me;
 }

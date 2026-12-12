@@ -1,9 +1,9 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { startApp, adminClient, apiRequestLog, postOtlp, tmp, runCli } from '../helpers.js';
+import { startApp, adminClient, usageRecord, postUsage, tmp, runCli, TRANSCRIPT_FIXTURE } from '../helpers.js';
 import { runEnroll } from '../../src/cli/enroll.js';
 import { runUninstall } from '../../src/cli/uninstall.js';
 import { render, fallback, toolVerdict } from '../../src/cli/hook.js';
@@ -27,7 +27,7 @@ before(async () => {
   const u = await admin.post('/api/users', { name: 'Hooky' });
   userId = u.json.id;
   const code = await admin.post(`/api/users/${userId}/enroll-codes`);
-  await runEnroll([app.url, code.json.code, '--yes', '--managed-dir', managed], { log: () => {} });
+  await runEnroll([app.url, code.json.code, '--yes', '--statusline', '--managed-dir', managed], { log: () => {} });
   bin = join(managed, 'pacegate', 'app', 'bin', 'pacegate.js');
   cfgPath = join(managed, 'pacegate', 'config.json');
   token = JSON.parse(readFileSync(cfgPath, 'utf8')).device_token;
@@ -38,13 +38,15 @@ const hook = (kind, input = {}, extra = {}) => runCli(bin, ['hook', kind], { inp
 const setCfg = (patch) => { const c = JSON.parse(readFileSync(cfgPath, 'utf8')); writeFileSync(cfgPath, JSON.stringify({ ...c, ...patch })); };
 const clearCache = () => { const p = join(home, process.platform === 'darwin' ? 'Library/Caches/pacegate' : '.cache/pacegate', 'state.json'); if (existsSync(p)) writeFileSync(p, '{}'); };
 
-test('enroll wrote a self-contained runtime and merged managed settings', () => {
+test('enroll wrote a self-contained runtime and merged managed settings (hooks + opted-in statusLine only)', () => {
   const ms = JSON.parse(readFileSync(join(managed, 'managed-settings.json'), 'utf8'));
+  assert.deepEqual(Object.keys(ms).sort(), ['hooks', 'permissions', 'statusLine']);
   assert.deepEqual(ms.permissions, original.permissions);
   assert.equal(ms.hooks.Stop[0].hooks[0].command, '/opt/acme/stop.sh');
+  assert.equal(ms.hooks.Stop[1].hooks[0].command, `"${process.execPath}" "${bin}" hook usage`);
   assert.ok(ms.hooks.UserPromptSubmit[0].hooks[0].command.startsWith(`"${process.execPath}" "${bin}"`));
-  assert.equal(ms.env.OTEL_EXPORTER_OTLP_ENDPOINT, app.url);
-  assert.equal(ms.env.OTEL_EXPORTER_OTLP_HEADERS, `Authorization=Bearer ${token}`);
+  assert.equal(ms.env, undefined, 'no env, no telemetry settings');
+  assert.ok(ms.statusLine.command.includes(bin));
   assert.equal(ms.allowManagedHooksOnly, undefined);
   assert.ok(existsSync(bin));
   assert.ok(!existsSync(join(managed, 'pacegate', 'app', 'src', 'server')), 'server code is not copied');
@@ -56,10 +58,10 @@ test('hook prompt: allow (silent), warn (systemMessage), block (decision)', asyn
   let r = await hook('prompt', { prompt: 'hi' });
   assert.equal(r.code, 0); assert.equal(r.stdout, '');
   const b = await admin.post('/api/budgets', { scope: 'user', subject_id: userId, metric: 'usd', period: 'day', limit: 10 });
-  await postOtlp(app, token, '/v1/logs', apiRequestLog({ cost: 9 }));
+  await postUsage(app, token, usageRecord({ cost: 9 }));
   r = await hook('prompt');
   assert.match(JSON.parse(r.stdout).systemMessage, /90% of your \$10\.00\/day/);
-  await postOtlp(app, token, '/v1/logs', apiRequestLog({ cost: 2 }));
+  await postUsage(app, token, usageRecord({ cost: 2 }));
   r = await hook('prompt');
   const out = JSON.parse(r.stdout);
   assert.equal(out.decision, 'block');
@@ -148,7 +150,7 @@ test('not enrolled / garbage stdin / unknown hook: never interferes', async () =
 });
 
 test('statusline wraps the previous status line; status shows self-view', async () => {
-  await postOtlp(app, token, '/v1/logs', apiRequestLog({ cost: 0.5 }));
+  await postUsage(app, token, usageRecord({ cost: 0.5 }));
   await hook('prompt');
   const s = await runCli(bin, ['statusline'], { input: '{"session_id":"sess-A"}', env: { HOME: home } });
   assert.match(s.stdout, /^ACME \| .*today/);
@@ -159,23 +161,92 @@ test('statusline wraps the previous status line; status shows self-view', async 
   assert.match(st.stdout, /Not collected: prompts/);
 });
 
-test('enroll: needs admin rights, refuses another OTLP collector, --yes required when non-interactive', async () => {
+const waitFor = async (fn, ms = 8000) => {
+  const end = Date.now() + ms;
+  for (;;) { const v = fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 100)); }
+};
+const usageCache = () => join(home, process.platform === 'darwin' ? 'Library/Caches/pacegate' : '.cache/pacegate', 'usage');
+
+test('usage hook (Stop/SubagentStop): real transcript reported in the background, incremental, offline queue', async () => {
+  const proj = join(t.dir, 'projects', 'acme');
+  const sid = 'd0d957d8-d8e3-4609-a472-9253fa48214f';
+  mkdirSync(join(proj, sid, 'subagents'), { recursive: true });
+  const now = new Date().toISOString();
+  const fresh = (x) => x.replace(/"timestamp":"[^"]+"/g, `"timestamp":"${now}"`);
+  const main = join(proj, `${sid}.jsonl`);
+  const subPath = join(proj, sid, 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl');
+  writeFileSync(main, fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8')));
+  writeFileSync(subPath, fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), 'utf8')));
+  const inputs = JSON.parse(readFileSync(join(TRANSCRIPT_FIXTURE, 'hook-inputs.json'), 'utf8'));
+  const stop = { ...inputs.Stop, transcript_path: main };
+  const rows = () => app.db.get('SELECT COUNT(*) AS n FROM requests WHERE user_id = ? AND session_id = ?', userId, sid).n;
+
+  let r = await runCli(bin, ['hook', 'usage'], { input: JSON.stringify(stop), env: { HOME: home } });
+  assert.equal(r.code, 0); assert.equal(r.stdout, '', 'a Stop hook prints nothing');
+  assert.ok(r.ms < 2000, `hook returned in ${r.ms} ms (work is detached)`);
+  assert.equal(await waitFor(() => rows() === 5), true, 'main + subagent usage arrives');
+  assert.equal(app.db.get("SELECT COUNT(*) AS n FROM requests WHERE request_id = 'msg_fake_4_sub' AND query_source = 'subagent'").n, 1);
+  assert.equal(await waitFor(() => existsSync(join(usageCache(), 'last-flush.json'))), true);
+  // SubagentStop for the same session: nothing new, nothing double counted
+  r = await runCli(bin, ['hook', 'usage'], { input: JSON.stringify({ ...inputs.SubagentStop, transcript_path: main, agent_transcript_path: subPath }), env: { HOME: home } });
+  await new Promise((res) => setTimeout(res, 800));
+  assert.equal(rows(), 5);
+
+  // next turn appends one message: only it is read and sent (run the worker in the foreground here)
+  const msg = { type: 'assistant', sessionId: sid, timestamp: new Date().toISOString(), requestId: 'req_x', isSidechain: false,
+    message: { id: 'msg_turn2', model: 'claude-sonnet-4-6', content: [{ type: 'text', text: 'SECRET-PROMPT-TEXT' }], usage: { input_tokens: 7, output_tokens: 3 } } };
+  writeFileSync(main, readFileSync(main, 'utf8') + JSON.stringify(msg) + '\n');
+  r = await runCli(bin, ['usage-flush', main], { env: { HOME: home } });
+  assert.equal(r.code, 0);
+  assert.equal(rows(), 6);
+  const last = JSON.parse(readFileSync(join(usageCache(), 'last-flush.json'), 'utf8'));
+  assert.equal(last.queued, 1, 'incremental: only the new message was read');
+
+  // offline: usage is queued (counts only) and sent by the next hook once the server is back
+  const goodUrl = JSON.parse(readFileSync(cfgPath, 'utf8')).server_url;
+  setCfg({ server_url: 'http://127.0.0.1:9' });
+  writeFileSync(main, readFileSync(main, 'utf8') + JSON.stringify({ ...msg, message: { ...msg.message, id: 'msg_turn3' } }) + '\n');
+  r = await runCli(bin, ['usage-flush', main], { env: { HOME: home } });
+  const q = join(usageCache(), 'queue');
+  const { readdirSync } = await import('node:fs');
+  const queued = readdirSync(q);
+  assert.equal(queued.length, 1);
+  const qtext = readFileSync(join(q, queued[0]), 'utf8');
+  assert.match(qtext, /msg_turn3/);
+  assert.doesNotMatch(qtext, /SECRET|acme/);
+  setCfg({ server_url: goodUrl });
+  rmSync(join(usageCache(), 'last-spawn'), { force: true });
+  r = await hook('prompt', { transcript_path: main });
+  assert.equal(await waitFor(() => rows() === 7), true, 'queued usage flushed by the next prompt hook');
+  assert.equal(await waitFor(() => readdirSync(q).length === 0), true);
+
+  // usage hook when not enrolled / with garbage: silent no-op
+  r = await runCli(REPO_BIN, ['hook', 'usage'], { input: 'garbage', env: { HOME: home } });
+  assert.equal(r.code, 0); assert.equal(r.stdout, '');
+});
+
+test('enroll: needs admin rights, never touches telemetry/env, --yes required when non-interactive', async () => {
   if (process.getuid && process.getuid() !== 0) {
     const r = await runCli(REPO_BIN, ['enroll', app.url, 'PG-XXXX', '--yes'], { env: { HOME: home } });
     assert.equal(r.code, 1); assert.match(r.stderr, /needs admin rights.*sudo/s);
   }
   const t3 = tmp();
   try {
-    writeFileSync(join(t3.dir, 'managed-settings.json'), JSON.stringify({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp.example' } }));
+    const corp = { env: { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp.example' }, statusLine: { type: 'command', command: 'echo corp' } };
+    writeFileSync(join(t3.dir, 'managed-settings.json'), JSON.stringify(corp));
     const code = await admin.post(`/api/users/${userId}/enroll-codes`);
-    await assert.rejects(runEnroll([app.url, code.json.code, '--yes', '--managed-dir', t3.dir], { log: () => {} }), /already send Claude Code telemetry/);
     const r = await runCli(REPO_BIN, ['enroll', app.url, code.json.code, '--managed-dir', join(t3.dir, 'x')], { env: { HOME: home } });
     assert.match(r.stdout, /Cancelled/); assert.equal(r.code, 1);
-    await runEnroll([app.url, code.json.code, '--yes', '--replace-telemetry', '--managed-dir', t3.dir], { log: () => {} });
+    await assert.rejects(runEnroll([app.url, code.json.code, '--yes', '--replace-telemetry', '--managed-dir', t3.dir], { log: () => {} }), /Unknown option/);
+    const out = [];
+    await runEnroll([app.url, code.json.code, '--yes', '--managed-dir', t3.dir], { log: (m) => out.push(m) });
+    assert.match(out.join('\n'), /Does not change Claude Code's telemetry/);
     const ms = JSON.parse(readFileSync(join(t3.dir, 'managed-settings.json'), 'utf8'));
-    assert.equal(ms.env.OTEL_EXPORTER_OTLP_ENDPOINT, app.url);
+    assert.deepEqual(ms.env, corp.env, 'existing telemetry env left exactly as it was');
+    assert.deepEqual(ms.statusLine, corp.statusLine, 'no statusLine without --statusline');
+    assert.deepEqual(Object.keys(ms).sort(), ['env', 'hooks', 'statusLine']);
     await runUninstall(['--yes', '--managed-dir', t3.dir], { log: () => {} });
-    assert.deepEqual(JSON.parse(readFileSync(join(t3.dir, 'managed-settings.json'), 'utf8')), { env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp.example' } });
+    assert.deepEqual(JSON.parse(readFileSync(join(t3.dir, 'managed-settings.json'), 'utf8')), corp);
   } finally { t3.cleanup(); }
 });
 
@@ -186,16 +257,22 @@ test('doctor --json reports the install, server-managed shadowing, and hook late
   const find = (re) => res.find((x) => re.test(x.title));
   assert.equal(find(/^Enrolled as Hooky/).level, 'ok');
   assert.equal(find(/^Managed hooks:/).level, 'ok');
-  assert.equal(find(/^Telemetry endpoint/).level, 'ok');
+  assert.match(find(/^Managed hooks:/).title, /Stop, .*SubagentStop/);
+  assert.equal(find(/^Missing Pacegate hooks/), undefined);
+  assert.equal(res.find((x) => /OTEL|telemetry/i.test(x.title)), undefined, 'no telemetry checks');
   assert.match(find(/^Server /).title, /up/);
-  assert.equal(find(/^Last telemetry received/).level, 'ok');
+  assert.equal(find(/^Last usage report received/).level, 'ok');
   assert.match(find(/^Hook round trip/).title, /exit 0/);
-  writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.corp.example' }, companyAnnouncements: ['x'] }));
+  writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ companyAnnouncements: ['x'] }));
   r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
   res = JSON.parse(r.stdout);
   assert.equal(r.code, 1);
   assert.equal(find(/server-managed settings outrank/).level, 'fail');
-  assert.equal(find(/send telemetry to https:\/\/otel\.corp\.example/).level, 'fail');
+  assert.match(find(/server-managed settings outrank/).detail, /"managedSourcesBehavior": "merge"/);
+  writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ managedSourcesBehavior: 'merge', disableAllHooks: true }));
+  r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
+  res = JSON.parse(r.stdout);
+  assert.equal(find(/disableAllHooks/).level, 'fail');
   writeFileSync(join(home, '.claude', 'remote-settings.json'), JSON.stringify({ managedSourcesBehavior: 'merge', companyAnnouncements: ['x'] }));
   r = await runCli(bin, ['doctor', '--json'], { env: { HOME: home } });
   res = JSON.parse(r.stdout);

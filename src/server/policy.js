@@ -194,7 +194,7 @@ export function decide(db, deviceRow, body, now = new Date()) {
   return {
     response: {
       decision, reason, tool_decision: toolDecision, tool_reason: toolReason, status: user.status, budgets: ev.budgets, allowed_models: ev.effective_models,
-      fail_mode: settings.fail_mode, notice: settings.notice, statusline: statusLine(ev, usage, user.status),
+      fail_mode: settings.fail_mode, notice: settings.notice, collect_project: !!settings.collect_project, statusline: statusLine(ev, usage, user.status),
       ttl_s: 15, server_time: now.toISOString(),
     },
     user, usage, activity, model,

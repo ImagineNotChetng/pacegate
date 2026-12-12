@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { configPath, cacheDir } from './paths.js';
 import { request } from './client.js';
+import { transcriptPaths, spawnFlush, maybeSpawnFlush } from './usage.js';
 
 const SERVER_BUDGET_MS = 1500;
 const TOOL_CACHE_FRESH_MS = 20_000;     // PreToolUse uses the cached decision when younger than this
@@ -124,10 +125,13 @@ function rememberSessionModel(cache, sessionId, model) {
 }
 
 export async function runHook(kind) {
+  if (kind === 'usage') return runUsageHook();
   if (!EVENT[kind]) { process.exitCode = 0; return; }
   const input = await readStdin();
   const cfg = loadConfig();
   if (!cfg || !cfg.server_url || !cfg.device_token) return; // not enrolled: never interfere
+  // Metering mid-turn: report usage already in the transcript (detached, throttled) before Stop.
+  if (kind === 'prompt' || kind === 'tool') maybeSpawnFlush(input);
   const cache = readCache();
   const sessionId = typeof input.session_id === 'string' ? input.session_id : null;
 
@@ -175,6 +179,18 @@ export async function runHook(kind) {
   // Tool calls: only pauses and hard budgets stop a running turn; model rules are enforced on prompts/switches.
   if (kind === 'tool' && r.kind === 'ok') ({ decision, reason } = toolVerdict(r.res));
   out(render(kind, decision, reason));
+}
+
+/**
+ * Stop / SubagentStop / PreCompact / SessionEnd: hand the transcript paths to a detached flush worker and exit.
+ * Prints nothing (a Stop hook's output could otherwise keep Claude going) and never fails.
+ */
+export async function runUsageHook() {
+  const input = await readStdin();
+  const cfg = loadConfig();
+  if (!cfg || !cfg.server_url || !cfg.device_token) return;
+  const paths = transcriptPaths(input);
+  if (paths.length) spawnFlush(paths);
 }
 
 /** `pacegate refresh`: background cache refresh used by the status line. */

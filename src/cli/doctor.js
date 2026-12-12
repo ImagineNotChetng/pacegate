@@ -7,6 +7,7 @@ import { loadConfig } from './hook.js';
 import { request } from './client.js';
 import { configPath, installedPgDir, layout, managedDir, cacheDir } from './paths.js';
 import { isPacegateCommand } from '../shared/managed-block.js';
+import { queueFiles, usageDir } from './usage.js';
 import { detectClaudeVersion, versionAtLeast } from './enroll.js';
 
 const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
@@ -33,20 +34,21 @@ export async function runDoctor(argv = [], { log = console.log } = {}) {
   else {
     const hookEvents = Object.entries(ms.hooks || {}).filter(([, gs]) => (gs || []).some((g) => (g.hooks || []).some((h) => isPacegateCommand(h.command, null)))).map(([e]) => e);
     add(hookEvents.length ? 'ok' : 'fail', `Managed hooks: ${hookEvents.join(', ') || 'none'}`);
-    add(isPacegateCommand(ms.statusLine?.command, null) ? 'ok' : 'warn', `Managed statusLine ${isPacegateCommand(ms.statusLine?.command, null) ? 'is Pacegate' : 'is not Pacegate'}`);
-    const ep = ms.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
-    add(cfg && ep === cfg.server_url ? 'ok' : 'fail', `Telemetry endpoint in managed settings: ${ep || 'not set'}`);
+    const missing = ['UserPromptSubmit', 'PreToolUse', 'Stop', 'SubagentStop'].filter((e) => !hookEvents.includes(e));
+    if (hookEvents.length && missing.length) add('fail', `Missing Pacegate hooks: ${missing.join(', ')}`, 'Usage is metered by the Stop/SubagentStop hooks. Re-run enroll to repair.');
+    if (ms.statusLine) add('info', `Managed statusLine ${isPacegateCommand(ms.statusLine.command, null) ? 'is Pacegate' : 'is not Pacegate'}`);
     if (ms.allowManagedHooksOnly) add('info', 'allowManagedHooksOnly is on: only managed hooks run (yours from Pacegate are managed).');
   }
 
   // other managed sources that can shadow ours
   if (existsSync(L.dropInDir)) {
     const files = readdirSync(L.dropInDir).filter((f) => f.endsWith('.json'));
-    if (files.length) add('info', `Drop-in managed settings present: ${files.join(', ')}`, 'They merge with managed-settings.json; check they do not set hooks/statusLine/OTEL_* differently.');
+    if (files.length) add('info', `Drop-in managed settings present: ${files.join(', ')}`, 'They merge with managed-settings.json; check they do not set disableAllHooks or allowManagedHooksOnly in a way that drops Pacegate.');
   }
   // Precedence: server-managed (claude.ai) > MDM > managed-settings file. Under the default "first-wins", Claude Code
-  // uses only the highest-ranked source that delivers ANY policy key; the others are ignored as a whole, except a few
-  // cross-source keys such as env (merged per variable, higher source wins). https://code.claude.com/docs/en/managed-settings
+  // uses only the highest-ranked source that delivers ANY policy key; the others are ignored as a whole.
+  // So a claude.ai console policy (any key) silently drops Pacegate's hooks from the file, which stops both
+  // enforcement and metering. https://code.claude.com/docs/en/managed-settings
   const CONTROL = new Set(['managedSourcesBehavior', 'wslInheritsWindowsSettings']);
   const hasPolicy = (o) => !!o && Object.keys(o).some((k) => !CONTROL.has(k));
   const higher = [];
@@ -59,17 +61,15 @@ export async function runDoctor(argv = [], { log = console.log } = {}) {
   }
   for (const h of higher) {
     const merge = h.s?.managedSourcesBehavior === 'merge';
-    const otel = h.s?.env?.OTEL_EXPORTER_OTLP_ENDPOINT;
-    if (merge) add('ok', `${h.name} present with managedSourcesBehavior "merge": Pacegate's hooks and status line still apply`);
+    if (merge) add('ok', `${h.name} present with managedSourcesBehavior "merge": Pacegate's hooks still apply`);
     else {
       add('fail', `${h.name} outrank this machine's managed-settings.json`,
-        'Under the default "first-wins" behaviour Claude Code then ignores the managed settings FILE (Pacegate\'s hooks and status line) completely. '
-        + 'Fix: set managedSourcesBehavior to "merge" in that higher source, or deploy Pacegate\'s hooks/statusLine through it.');
+        'Under the default "first-wins" behaviour Claude Code then ignores the managed settings FILE completely, including Pacegate\'s hooks, '
+        + 'so budgets are neither metered nor enforced. Fix: add "managedSourcesBehavior": "merge" to that higher source (claude.ai admin console '
+        + 'managed settings or the MDM profile) so the file\'s hooks are merged in, or deploy Pacegate\'s hook entries through that source.');
     }
-    if (otel && (!cfg || otel !== cfg.server_url)) {
-      add('fail', `${h.name} send telemetry to ${otel}`, 'env merges per variable and the higher source wins, so usage does NOT reach Pacegate. Remove that OTEL endpoint there, or forward that collector\'s Claude Code logs to Pacegate.');
-    }
-    if (!h.s) add('info', 'Could not read the MDM profile contents; check it for hooks, statusLine and OTEL_* values.');
+    if (h.s?.disableAllHooks === true) add('fail', `${h.name} set disableAllHooks: Pacegate cannot meter or enforce`);
+    if (!h.s) add('info', 'Could not read the MDM profile contents; check it for managedSourcesBehavior and disableAllHooks.');
   }
 
   // server
@@ -80,8 +80,8 @@ export async function runDoctor(argv = [], { log = console.log } = {}) {
       const me = await request('GET', `${cfg.server_url}/api/v1/me`, { token: cfg.device_token, timeoutMs: 3000 });
       if (!me.ok) add('fail', `Device token rejected: ${me.json?.message || me.error || me.status}`, 'Ask your admin for a new enroll code.');
       else {
-        const t = me.json.device?.last_telemetry_at;
-        add(t ? 'ok' : 'warn', t ? `Last telemetry received ${t}` : 'The server has not received telemetry from this device yet', t ? '' : 'Start Claude Code and send a prompt, then re-run doctor (logs export every 5 s).');
+        const t = me.json.device?.last_usage_at;
+        add(t ? 'ok' : 'warn', t ? `Last usage report received ${t}` : 'The server has not received usage from this device yet', t ? '' : 'Start Claude Code and finish one prompt (usage is reported when a turn ends), then re-run doctor.');
       }
     }
     // hook latency
@@ -94,6 +94,10 @@ export async function runDoctor(argv = [], { log = console.log } = {}) {
     }
     const cache = join(cacheDir(), 'state.json');
     if (existsSync(cache)) add('info', `Decision cache: ${cache} (updated ${statSync(cache).mtime.toISOString()})`);
+    const pending = queueFiles().length;
+    const last = readJson(join(usageDir().root, 'last-flush.json'));
+    if (pending) add('warn', `${pending} usage batch(es) waiting to be sent`, `They are retried after each turn.${last ? ` Last attempt ${last.at}.` : ''}`);
+    else if (last) add('ok', `Usage queue empty (last report ${last.at})`);
   }
 
   const cv = detectClaudeVersion();

@@ -6,11 +6,13 @@ const HELP = `pacegate - budgets, model rules and a live usage dashboard for Cla
 
 Usage:
   pacegate server [--port 8787] [--host 0.0.0.0] [--data ./data]   run the server
-  pacegate enroll <server-url> <code> [--strict] [--yes]          enroll this machine (admin rights)
+  pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes]
+                                                                   enroll this machine (admin rights)
   pacegate status                                                  your usage, budgets and what is monitored
   pacegate doctor                                                  diagnose the install
   pacegate uninstall [--yes]                                       remove Pacegate from this machine (admin rights)
-  pacegate hook <session-start|prompt|tool|model-switch>          (internal) Claude Code hook
+  pacegate hook <session-start|prompt|tool|model-switch|usage>    (internal) Claude Code hook
+  pacegate usage-flush [transcript.jsonl...]                       (internal) report new usage from transcripts
   pacegate statusline                                              (internal) Claude Code status line
   pacegate --version
 `;
@@ -20,6 +22,10 @@ async function main() {
     case 'hook': return (await import('../src/cli/hook.js')).runHook(rest[0]);
     case 'statusline': return (await import('../src/cli/statusline.js')).runStatusline();
     case 'refresh': return (await import('../src/cli/hook.js')).runRefresh();
+    case 'usage-flush': {
+      const { loadConfig } = await import('../src/cli/hook.js');
+      return (await import('../src/cli/usage.js')).runUsageFlush(rest, loadConfig());
+    }
     case 'server': {
       // node:sqlite is behind --experimental-sqlite before Node 22.13: re-exec with the flag if needed.
       const origEmit = process.emitWarning;
@@ -59,7 +65,7 @@ async function main() {
 }
 
 main().catch((e) => {
-  if (cmd === 'hook' || cmd === 'statusline') process.exit(0); // never break Claude Code (fail-closed is handled inside the hook)
+  if (cmd === 'hook' || cmd === 'statusline' || cmd === 'usage-flush') process.exit(0); // never break Claude Code (fail-closed is handled inside the hook)
   console.error(e?.message || e);
   process.exit(1);
 });
