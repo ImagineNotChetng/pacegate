@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { startApp, adminClient, usageRecord, postUsage, tmp, runCli, TRANSCRIPT_FIXTURE } from '../helpers.js';
+import { startApp, adminClient, usageRecord, postUsage, tmp, runCli, TRANSCRIPT_FIXTURE, FIXTURE_SESSION, copyFixture } from '../helpers.js';
 import { runEnroll } from '../../src/cli/enroll.js';
 import { runUninstall } from '../../src/cli/uninstall.js';
 import { render, fallback, toolVerdict } from '../../src/cli/hook.js';
@@ -169,28 +169,25 @@ const usageCache = () => join(home, process.platform === 'darwin' ? 'Library/Cac
 
 test('usage hook (Stop/SubagentStop): real transcript reported in the background, incremental, offline queue', async () => {
   const proj = join(t.dir, 'projects', 'acme');
-  const sid = 'd0d957d8-d8e3-4609-a472-9253fa48214f';
-  mkdirSync(join(proj, sid, 'subagents'), { recursive: true });
-  const now = new Date().toISOString();
-  const fresh = (x) => x.replace(/"timestamp":"[^"]+"/g, `"timestamp":"${now}"`);
-  const main = join(proj, `${sid}.jsonl`);
-  const subPath = join(proj, sid, 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl');
-  writeFileSync(main, fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8')));
-  writeFileSync(subPath, fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), 'utf8')));
+  const sid = FIXTURE_SESSION;
+  const main = copyFixture(proj);
   const inputs = JSON.parse(readFileSync(join(TRANSCRIPT_FIXTURE, 'hook-inputs.json'), 'utf8'));
-  const stop = { ...inputs.Stop, transcript_path: main };
+  const stop = { ...inputs.Stop[0], transcript_path: main };
+  const subStop = inputs.SubagentStop.find((x) => x.agent_type === 'general-purpose');
+  const subPath = join(proj, sid, 'subagents', 'agent-a41b8445d4bb92ece.jsonl');
   const rows = () => app.db.get('SELECT COUNT(*) AS n FROM requests WHERE user_id = ? AND session_id = ?', userId, sid).n;
 
   let r = await runCli(bin, ['hook', 'usage'], { input: JSON.stringify(stop), env: { HOME: home } });
   assert.equal(r.code, 0); assert.equal(r.stdout, '', 'a Stop hook prints nothing');
   assert.ok(r.ms < 2000, `hook returned in ${r.ms} ms (work is detached)`);
-  assert.equal(await waitFor(() => rows() === 5), true, 'main + subagent usage arrives');
-  assert.equal(app.db.get("SELECT COUNT(*) AS n FROM requests WHERE request_id = 'msg_fake_4_sub' AND query_source = 'subagent'").n, 1);
+  assert.equal(await waitFor(() => rows() === 7), true, 'main + subagent + compaction usage arrives');
+  assert.equal(app.db.get("SELECT COUNT(*) AS n FROM requests WHERE request_id = 'msg_fake_7_sub' AND query_source = 'subagent'").n, 1);
+  assert.equal(app.db.get("SELECT COUNT(*) AS n FROM requests WHERE query_source = 'compact' AND session_id = ?", sid).n, 2);
   assert.equal(await waitFor(() => existsSync(join(usageCache(), 'last-flush.json'))), true);
   // SubagentStop for the same session: nothing new, nothing double counted
-  r = await runCli(bin, ['hook', 'usage'], { input: JSON.stringify({ ...inputs.SubagentStop, transcript_path: main, agent_transcript_path: subPath }), env: { HOME: home } });
+  r = await runCli(bin, ['hook', 'usage'], { input: JSON.stringify({ ...subStop, transcript_path: main, agent_transcript_path: subPath }), env: { HOME: home } });
   await new Promise((res) => setTimeout(res, 800));
-  assert.equal(rows(), 5);
+  assert.equal(rows(), 7);
 
   // next turn appends one message: only it is read and sent (run the worker in the foreground here)
   const msg = { type: 'assistant', sessionId: sid, timestamp: new Date().toISOString(), requestId: 'req_x', isSidechain: false,
@@ -198,7 +195,7 @@ test('usage hook (Stop/SubagentStop): real transcript reported in the background
   writeFileSync(main, readFileSync(main, 'utf8') + JSON.stringify(msg) + '\n');
   r = await runCli(bin, ['usage-flush', main], { env: { HOME: home } });
   assert.equal(r.code, 0);
-  assert.equal(rows(), 6);
+  assert.equal(rows(), 8);
   const last = JSON.parse(readFileSync(join(usageCache(), 'last-flush.json'), 'utf8'));
   assert.equal(last.queued, 1, 'incremental: only the new message was read');
 
@@ -217,7 +214,7 @@ test('usage hook (Stop/SubagentStop): real transcript reported in the background
   setCfg({ server_url: goodUrl });
   rmSync(join(usageCache(), 'last-spawn'), { force: true });
   r = await hook('prompt', { transcript_path: main });
-  assert.equal(await waitFor(() => rows() === 7), true, 'queued usage flushed by the next prompt hook');
+  assert.equal(await waitFor(() => rows() === 9), true, 'queued usage flushed by the next prompt hook');
   assert.equal(await waitFor(() => readdirSync(q).length === 0), true);
 
   // usage hook when not enrolled / with garbage: silent no-op

@@ -26,7 +26,8 @@ export function cleanRecord(r) {
   return {
     id, t, model: str(r.model, 120), session_id: str(r.session_id, 100),
     event_ts: Number.isFinite(ts) ? ts : null,
-    source: r.sidechain === true ? 'subagent' : 'main',
+    // main | subagent | a side-call source such as "compact"
+    source: typeof r.kind === 'string' && /^[a-z0-9_-]{1,30}$/i.test(r.kind) ? r.kind.toLowerCase() : (r.sidechain === true ? 'subagent' : 'main'),
     project: str(r.project, 200),
   };
 }

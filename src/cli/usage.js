@@ -30,24 +30,38 @@ const num = (x) => { const n = Math.trunc(Number(x)); return Number.isFinite(n) 
 
 /**
  * One transcript line -> usage record, or null. Only whitelisted metadata leaves this function.
- * Assistant messages are written once per content block (same message id, same final usage); callers de-dup by id.
+ * - `type:"assistant"` lines: one per content block (same message id, same final usage); callers de-dup by id.
+ * - `type:"attachment"` with `attachment.type:"model_call"` (in `<session>/subagents/model-calls/*.record`):
+ *   side calls such as compaction. The "sent" entry names the model, the following "came" entry has requestId +
+ *   usage. `ctx.model` carries the model from one to the other (also across reads, via the offset state).
  */
-export function recordFromLine(o, { sinceMs = 0, collectProject = false } = {}) {
-  if (!o || o.type !== 'assistant' || !o.message || typeof o.message !== 'object') return null;
-  if (o.isApiErrorMessage) return null;
-  const m = o.message;
-  const model = typeof m.model === 'string' ? m.model : null;
-  if (!model || model === '<synthetic>') return null;
-  const u = m.usage && typeof m.usage === 'object' ? m.usage : null;
-  if (!u) return null;
-  const id = (typeof m.id === 'string' && m.id) || (typeof o.requestId === 'string' && o.requestId) || null;
-  if (!id) return null;
+export function recordFromLine(o, { sinceMs = 0, collectProject = false, ctx = {} } = {}) {
+  if (!o || typeof o !== 'object') return null;
+  let model, u, id, kind, requestId = typeof o.requestId === 'string' ? o.requestId : null;
+  if (o.type === 'assistant' && o.message && typeof o.message === 'object') {
+    if (o.isApiErrorMessage) return null;
+    const m = o.message;
+    model = typeof m.model === 'string' ? m.model : null;
+    u = m.usage;
+    id = (typeof m.id === 'string' && m.id) || requestId;
+    kind = o.isSidechain === true ? 'subagent' : 'main';
+  } else if (o.type === 'attachment' && o.attachment?.type === 'model_call') {
+    const a = o.attachment;
+    if (a.sent && typeof a.sent === 'object') { ctx.model = typeof a.sent.model === 'string' ? a.sent.model : null; return null; }
+    if (!a.came || typeof a.came !== 'object') return null;
+    model = ctx.model; ctx.model = null;
+    u = a.came.usage;
+    requestId = typeof a.came.requestId === 'string' ? a.came.requestId : null;
+    id = requestId;
+    kind = typeof a.source === 'string' && /^[a-z0-9_-]{1,30}$/i.test(a.source) ? a.source : 'side';
+  } else return null;
+  if (!model || model === '<synthetic>' || !u || typeof u !== 'object' || !id) return null;
   const ts = typeof o.timestamp === 'string' ? o.timestamp : null;
   if (sinceMs && ts && Date.parse(ts) < sinceMs) return null; // history from before this machine was enrolled
   const rec = {
-    id, request_id: typeof o.requestId === 'string' ? o.requestId : null,
+    id, request_id: requestId,
     session_id: typeof o.sessionId === 'string' ? o.sessionId : null,
-    sidechain: o.isSidechain === true,
+    sidechain: kind !== 'main', kind,
     model, ts,
     input_tokens: num(u.input_tokens), output_tokens: num(u.output_tokens),
     cache_read_tokens: num(u.cache_read_input_tokens), cache_creation_tokens: num(u.cache_creation_input_tokens),
@@ -73,10 +87,11 @@ export function dedupRecords(records) {
 }
 
 /** Parse complete JSONL text. Cheap pre-filter: most lines (request blobs, attachments) are large and irrelevant. */
-export function recordsFromText(text, opts) {
+export function recordsFromText(text, opts = {}) {
+  if (!opts.ctx) opts = { ...opts, ctx: {} };
   const out = [];
   for (const line of text.split('\n')) {
-    if (!line.includes('"assistant"') || !line.includes('"usage"')) continue;
+    if (!(line.includes('"assistant"') || line.includes('"model_call"')) || !(line.includes('"usage"') || line.includes('"sent"'))) continue;
     let o; try { o = JSON.parse(line); } catch { continue; }
     const r = recordFromLine(o, opts);
     if (r) out.push(r);
@@ -107,13 +122,16 @@ export function readIncrement(path, state, opts = {}) {
   try {
     const st = fstatSync(fd);
     let offset = state && state.ino === st.ino && state.offset <= st.size ? state.offset : 0;
+    // carries a model_call "sent" model to its "came" line, also across runs
+    opts = { ...opts, ctx: opts.ctx || { model: offset > 0 ? state.model ?? null : null } };
     const records = [];
     let carry = Buffer.alloc(0);
     let pos = offset;
     const limit = Math.min(st.size, offset + (opts.maxRead || MAX_READ_PER_RUN));
-    const buf = Buffer.allocUnsafe(CHUNK);
+    const chunk = opts.chunk || CHUNK;
+    const buf = Buffer.allocUnsafe(chunk);
     while (pos < limit) {
-      const n = readSync(fd, buf, 0, Math.min(CHUNK, limit - pos), pos);
+      const n = readSync(fd, buf, 0, Math.min(chunk, limit - pos), pos);
       if (n <= 0) break;
       pos += n;
       const data = carry.length ? Buffer.concat([carry, buf.subarray(0, n)]) : Buffer.from(buf.subarray(0, n));
@@ -123,18 +141,22 @@ export function readIncrement(path, state, opts = {}) {
       carry = data.subarray(nl + 1);
       offset = pos - carry.length; // everything up to the last newline is consumed
     }
-    return { records, offset, size: st.size, ino: st.ino };
+    return { records, offset, size: st.size, ino: st.ino, model: opts.ctx.model ?? null };
   } finally { closeSync(fd); }
 }
+
+export const isTranscript = (p) => typeof p === 'string' && p.length < 4096 && (p.endsWith('.jsonl') || p.endsWith('.jsonl.record'));
 
 /** Transcripts to read for a hook input: the session, the given subagent, and every subagent file of the session. */
 export function transcriptPaths(input) {
   const paths = new Set();
-  const ok = (p) => typeof p === 'string' && p.endsWith('.jsonl') && p.length < 4096;
+  const ok = (p) => isTranscript(p);
   if (ok(input.transcript_path)) {
     paths.add(input.transcript_path);
     const sub = join(input.transcript_path.slice(0, -'.jsonl'.length), 'subagents');
     try { for (const f of readdirSync(sub)) if (f.endsWith('.jsonl')) paths.add(join(sub, f)); } catch { /* none */ }
+    // side calls (compaction, ...) are logged here, not in the session transcript
+    try { for (const f of readdirSync(join(sub, 'model-calls'))) if (isTranscript(f)) paths.add(join(sub, 'model-calls', f)); } catch { /* none */ }
   }
   if (ok(input.agent_transcript_path)) paths.add(input.agent_transcript_path);
   return [...paths];
@@ -154,7 +176,9 @@ export function collect(paths, { dirs = usageDir(), sinceMs = 0, collectProject 
       queued += Math.min(MAX_BATCH, records.length - i);
     }
     // Queue first, then the offset: a crash in between re-reads (harmless), never loses usage.
-    if (!state || state.offset !== r.offset || state.ino !== r.ino) writeJsonAtomic(of, { path, ino: r.ino, offset: r.offset, at: Date.now() });
+    if (!state || state.offset !== r.offset || state.ino !== r.ino || (state.model ?? null) !== r.model) {
+      writeJsonAtomic(of, { path, ino: r.ino, offset: r.offset, model: r.model, at: Date.now() });
+    }
   }
   return queued;
 }
@@ -203,7 +227,7 @@ export async function runUsageFlush(paths, cfg) {
   const dirs = usageDir();
   const cache = readJson(join(cacheDir(), 'state.json')) || {};
   const sinceMs = Date.parse(cfg.installed_at) || 0;
-  const queued = collect(paths.filter((p) => typeof p === 'string' && p.endsWith('.jsonl')), { dirs, sinceMs, collectProject: !!cache.decision?.collect_project });
+  const queued = collect(paths.filter(isTranscript), { dirs, sinceMs, collectProject: !!cache.decision?.collect_project });
   const flushed = await flushQueue(cfg, { dirs });
   if (Math.random() < 0.05) pruneOffsets(dirs);
   writeJsonAtomic(join(dirs.root, 'last-flush.json'), { at: new Date().toISOString(), queued, ...flushed, pending: queueFiles(dirs).length });

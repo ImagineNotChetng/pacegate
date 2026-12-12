@@ -43,14 +43,14 @@ test('--statusline wraps the existing one; re-enroll without it gives it back', 
   assert.deepEqual(unmergeManaged(off.settings, off.manifest), companyExisting());
 });
 
-test('upgrade from a pre-release install that set telemetry env: env is restored', () => {
+test('re-enroll over a pre-release install never touches env; uninstall restores what that install changed', () => {
   const orig = { env: { HTTPS_PROXY: 'p', OTEL_LOGS_EXPORTER: 'none' } };
   const old = { env: { HTTPS_PROXY: 'p', OTEL_LOGS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_ENDPOINT: 'https://pg' }, hooks: {} };
   const oldManifest = { env_prev: { OTEL_LOGS_EXPORTER: 'none', OTEL_EXPORTER_OTLP_ENDPOINT: null }, file_existed: true };
   const { settings, manifest } = mergeManaged(old, block(), BIN, oldManifest);
-  assert.deepEqual(settings.env, orig.env);
-  assert.equal(manifest.env_prev, undefined);
-  assert.deepEqual(unmergeManaged(old, oldManifest), { env: orig.env }, 'uninstall of an old install too');
+  assert.deepEqual(settings.env, old.env, 'enroll writes no env at all');
+  assert.deepEqual(manifest.env_prev, oldManifest.env_prev);
+  assert.deepEqual(unmergeManaged(settings, manifest), { env: orig.env });
 });
 
 test('fresh file: only hooks; unmerge returns null so the file can be deleted', () => {

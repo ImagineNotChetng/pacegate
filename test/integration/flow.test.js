@@ -1,8 +1,8 @@
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startApp, client, adminClient, enrolledUser, usageRecord, postUsage, tmp, TRANSCRIPT_FIXTURE } from '../helpers.js';
+import { startApp, client, adminClient, enrolledUser, usageRecord, postUsage, tmp, fixtureText, FIXTURE_SESSION } from '../helpers.js';
 import { recordsFromText, dedupRecords } from '../../src/cli/usage.js';
 
 let app, admin;
@@ -35,32 +35,30 @@ test('enroll codes are single-use, hashed, and expire', async () => {
   assert.equal(app.db.get('SELECT COUNT(*) AS n FROM devices WHERE token_hash = ?', body.device_token).n, 0, 'token stored hashed');
 });
 
-test('real Claude Code 2.1.346 transcript: usage records match Claude Code\'s own cost-state, metadata only, de-duplicated', async () => {
+test('real Claude Code 2.1.346 transcripts (main, subagent, compaction): records match Claude Code\'s own cost-state, metadata only, de-duplicated', async () => {
   const d = await enrolledUser(app, admin, { name: 'Fixture' });
-  const main = readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8');
-  const sub = readFileSync(join(TRANSCRIPT_FIXTURE, 'session', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), 'utf8');
-  const lines = recordsFromText(main + sub);
-  assert.equal(lines.length, 6, 'one line per content block: msg_fake_1 has two');
-  const records = dedupRecords(lines);
-  assert.equal(records.length, 5);
-  assert.ok(records.find((r) => r.sidechain).id === 'msg_fake_4_sub', 'subagent usage comes from its own transcript');
+  const [main, sub, calls] = fixtureText();
+  assert.deepEqual([main, sub, calls].map((x) => recordsFromText(x).length), [5, 1, 2], 'one line per content block: msg_fake_4 has two');
+  const records = dedupRecords([main, sub, calls].flatMap((x) => recordsFromText(x)));
+  assert.equal(records.length, 7);
   const payload = JSON.stringify(records);
-  assert.doesNotMatch(payload, /SECRET-PROMPT-TEXT|acme-repo|echo/, 'no prompt text, tool input or paths');
+  assert.doesNotMatch(payload, /SECRET-PROMPT-TEXT|acme-repo|echo|CRITICAL/, 'no prompt text, tool input or paths');
   let r = await postUsage(app, d.token, records);
-  assert.deepEqual(r.json, { accepted: 5, updated: 0, duplicates: 0, skipped: 0 });
+  assert.deepEqual(r.json, { accepted: 7, updated: 0, duplicates: 0, skipped: 0 });
   r = await postUsage(app, d.token, records);
-  assert.equal(r.json.duplicates, 5, 'retry / second reader is de-duplicated');
-  // Oracle: the cost-state line Claude Code itself wrote at session end.
-  const cost = main.trim().split('\n').map((l) => JSON.parse(l)).find((o) => o.type === 'cost-state');
+  assert.equal(r.json.duplicates, 7, 'retry / second reader is de-duplicated');
+  // Oracle: the last cost-state line Claude Code itself wrote (session totals, incl. the /compact calls).
+  const cost = main.trim().split('\n').map((l) => JSON.parse(l)).filter((o) => o.type === 'cost-state').pop();
   const mu = cost.modelUsage['claude-sonnet-4-6'];
   const sum = app.db.get(`SELECT SUM(input_tokens) i, SUM(output_tokens) o, SUM(cache_read_tokens) cr, SUM(cache_creation_tokens) cw,
     SUM(cache_creation_1h_tokens) cw1h, SUM(usd_micros) m, COUNT(*) n FROM requests WHERE user_id = ?`, d.userId);
   assert.deepEqual([sum.i, sum.o, sum.cr, sum.cw, sum.cw1h], [mu.inputTokens, mu.outputTokens, mu.cacheReadInputTokens, mu.cacheCreationInputTokens, mu.cacheCreationEphemeral1hInputTokens]);
   assert.ok(Math.abs(sum.m - cost.totalCostUSD * 1e6) <= sum.n, 'built-in Sonnet 4.6 prices reproduce Claude Code\'s estimate (5m and 1h cache writes priced apart; rounding is per request)');
   const rows = app.db.all('SELECT * FROM requests WHERE user_id = ? ORDER BY id', d.userId);
-  assert.ok(rows.every((x) => x.price_source === 'builtin' && x.model === 'claude-sonnet-4-6' && x.session_id === 'd0d957d8-d8e3-4609-a472-9253fa48214f'));
-  assert.deepEqual(rows.map((x) => `${x.request_id}:${x.query_source}`).sort(), ['msg_fake_1_bash:main', 'msg_fake_2_agent:main', 'msg_fake_3_final:main', 'msg_fake_4_sub:subagent', 'msg_fake_5_final:main']);
-  assert.equal(app.db.get('SELECT last_model FROM sessions WHERE id = ?', 'd0d957d8-d8e3-4609-a472-9253fa48214f').last_model, 'claude-sonnet-4-6');
+  assert.ok(rows.every((x) => x.price_source === 'builtin' && x.model === 'claude-sonnet-4-6' && x.session_id === FIXTURE_SESSION));
+  assert.deepEqual(rows.map((x) => `${x.request_id}:${x.query_source}`).sort(), ['msg_fake_4_bash:main', 'msg_fake_5_agent:main', 'msg_fake_6_final:main',
+    'msg_fake_7_sub:subagent', 'msg_fake_8_final:main', 'req_fake_1:compact', 'req_fake_2:compact']);
+  assert.equal(app.db.get('SELECT last_model FROM sessions WHERE id = ?', FIXTURE_SESSION).last_model, 'claude-sonnet-4-6');
   const dump = JSON.stringify(app.db.all('SELECT * FROM requests')) + JSON.stringify(app.db.all('SELECT * FROM sessions'));
   assert.doesNotMatch(dump, /SECRET|acme-repo/);
   const dev = (await admin.get(`/api/devices?user_id=${d.userId}`)).json.items[0];

@@ -4,7 +4,7 @@ import { writeFileSync, appendFileSync, readFileSync, mkdirSync, rmSync, renameS
 import { join } from 'node:path';
 import { estimateCost, modelKey, UNKNOWN_MODEL_PRICE } from '../../src/shared/pricing.js';
 import { recordFromLine, recordsFromText, dedupRecords, readIncrement, collect, transcriptPaths, usageDir, queueFiles } from '../../src/cli/usage.js';
-import { tmp, TRANSCRIPT_FIXTURE } from '../helpers.js';
+import { tmp, TRANSCRIPT_FIXTURE, copyFixture } from '../helpers.js';
 
 const M = 1_000_000;
 
@@ -65,7 +65,7 @@ const asst = (id, extra = {}, usage = {}) => ({
 test('transcript lines -> records: whitelisted fields only; errors, synthetic and pre-enrollment lines skipped', () => {
   const r = recordFromLine(asst('m1', {}, { cache_creation_input_tokens: 30, cache_creation: { ephemeral_1h_input_tokens: 20, ephemeral_5m_input_tokens: 10 }, server_tool_use: { web_search_requests: 2 }, speed: 'fast', inference_geo: 'us' }));
   assert.deepEqual(r, {
-    id: 'm1', request_id: 'req_m1', session_id: 's1', sidechain: false, model: 'claude-sonnet-4-6', ts: r.ts,
+    id: 'm1', request_id: 'req_m1', session_id: 's1', sidechain: false, kind: 'main', model: 'claude-sonnet-4-6', ts: r.ts,
     input_tokens: 10, output_tokens: 5, cache_read_tokens: 0, cache_creation_tokens: 30, cache_creation_1h_tokens: 20,
     web_search_requests: 2, speed: 'fast', inference_geo: 'us',
   });
@@ -76,6 +76,15 @@ test('transcript lines -> records: whitelisted fields only; errors, synthetic an
   assert.equal(recordFromLine(asst('m5', { timestamp: '2020-01-01T00:00:00Z' }), { sinceMs: Date.parse('2026-01-01') }), null);
   assert.equal(recordFromLine({ type: 'user', message: { content: 'x' } }), null);
   assert.equal(recordsFromText(`${line(asst('a'))}\nnot json\n${line({ type: 'cost-state', usage: 1 })}\n`).length, 1);
+  // side calls (compaction): model from the "sent" entry, usage from the "came" entry, even across reads
+  const sent = { type: 'attachment', sessionId: 's1', timestamp: new Date().toISOString(), isSidechain: true, attachment: { type: 'model_call', source: 'compact', sent: { model: 'claude-sonnet-4-6', turns: ['SECRET-TEXT'] } } };
+  const came = { ...sent, attachment: { type: 'model_call', source: 'compact', came: { requestId: 'req_c1', usage: { input_tokens: 100, output_tokens: 9 } } } };
+  const ctx = {};
+  assert.equal(recordFromLine(sent, { ctx }), null);
+  const c = recordFromLine(came, { ctx });
+  assert.deepEqual([c.id, c.kind, c.model, c.input_tokens, c.sidechain], ['req_c1', 'compact', 'claude-sonnet-4-6', 100, true]);
+  assert.equal(recordFromLine(came, { ctx: {} }), null, 'no model known: skipped');
+  assert.equal(recordsFromText(`${line(sent)}\n${line(came)}\n`).length, 1);
   const d = dedupRecords([recordFromLine(asst('b', {}, { output_tokens: 1 })), recordFromLine(asst('b', {}, { output_tokens: 9 }))]);
   assert.equal(d.length, 1); assert.equal(d[0].output_tokens, 9);
 });
@@ -101,6 +110,14 @@ test('incremental reading: offsets, half-written lines, rotation and truncation'
     writeFileSync(p2, `${line(asst('e'))}\n${line(asst('f'))}\n${line(asst('g'))}\n${line(asst('h'))}\n`);
     renameSync(p2, p);
     assert.deepEqual(readIncrement(p, state).records.map((x) => x.id), ['e', 'f', 'g', 'h']);
+    // 64-byte chunks: lines span many chunks; same result, offset at the end of the file
+    const fx = readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8');
+    writeFileSync(p2, fx);
+    const big = readIncrement(p2, null);
+    const small = readIncrement(p2, null, { chunk: 64 });
+    assert.equal(small.records.length, 5);
+    assert.deepEqual(small.records, big.records);
+    assert.equal(small.offset, Buffer.byteLength(fx));
     // tiny read budget: progresses in steps, never splits a line
     const r1 = readIncrement(p, null, { maxRead: line(asst('e')).length + 5 });
     assert.deepEqual(r1.records.map((x) => x.id), ['e']);
@@ -112,22 +129,18 @@ test('collect: real 2.1.346 fixture incl. subagent transcript -> queue files wit
   const t = tmp();
   try {
     const proj = join(t.dir, 'projects', 'p');
-    mkdirSync(join(proj, 'sess', 'subagents'), { recursive: true });
-    const now = new Date().toISOString();
-    const fresh = (s) => s.replace(/"timestamp":"[^"]+"/g, `"timestamp":"${now}"`);
-    writeFileSync(join(proj, 'sess.jsonl'), fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session.jsonl'), 'utf8')));
-    writeFileSync(join(proj, 'sess', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), fresh(readFileSync(join(TRANSCRIPT_FIXTURE, 'session', 'subagents', 'agent-ab8f09cc8bc6786b9.jsonl'), 'utf8')));
-    const paths = transcriptPaths({ transcript_path: join(proj, 'sess.jsonl') });
-    assert.equal(paths.length, 2, 'sibling subagent transcripts are included');
+    const main = copyFixture(proj);
+    const paths = transcriptPaths({ transcript_path: main });
+    assert.equal(paths.length, 3, 'sibling subagent transcripts and the model-calls log are included');
     assert.deepEqual(transcriptPaths({ transcript_path: 'x.txt', agent_transcript_path: 5 }), []);
     const dirs = usageDir(join(t.dir, 'cache'));
-    assert.equal(collect(paths, { dirs }), 5);
+    assert.equal(collect(paths, { dirs }), 7);
     assert.equal(collect(paths, { dirs }), 0, 'offsets remembered');
     const files = queueFiles(dirs);
-    assert.equal(files.length, 2);
+    assert.equal(files.length, 3);
     const text = files.map((f) => readFileSync(join(dirs.queue, f), 'utf8')).join('');
-    assert.doesNotMatch(text, /SECRET|acme-repo|echo|tool_use/);
-    assert.equal(readdirSync(dirs.offsets).length, 2);
+    assert.doesNotMatch(text, /SECRET|acme-repo|echo|tool_use|CRITICAL/);
+    assert.equal(readdirSync(dirs.offsets).length, 3);
     rmSync(dirs.root, { recursive: true, force: true });
     assert.equal(collect(paths, { dirs, sinceMs: Date.now() + 60_000 }), 0, 'nothing before enrollment');
   } finally { t.cleanup(); }

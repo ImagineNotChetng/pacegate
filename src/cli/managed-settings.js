@@ -20,7 +20,7 @@ function stripOurHooks(hooks, binPath) {
   return out;
 }
 
-/** Put back env values an earlier (2.0 pre-release) install changed. Pacegate no longer sets any env. */
+/** Uninstall only: put back env values a 2.0 pre-release install changed. Enroll never sets or changes env. */
 function restoreEnv(s, envPrev) {
   if (!s.env || !envPrev) return;
   for (const [k, prev] of Object.entries(envPrev)) {
@@ -38,7 +38,7 @@ function restoreEnv(s, envPrev) {
 export function mergeManaged(existing, block, binPath, prevManifest = null) {
   const s = clone(existing) || {};
   const manifest = prevManifest ? clone(prevManifest) : { statusline_prev: undefined, file_existed: existing != null };
-  if (manifest.env_prev) { restoreEnv(s, manifest.env_prev); delete manifest.env_prev; }
+  // env is never touched here. (A pre-release install recorded env_prev; it stays in the manifest and uninstall restores it.)
 
   // hooks: drop any old Pacegate entries, then append ours (other hooks are untouched)
   s.hooks = stripOurHooks(s.hooks || {}, null);

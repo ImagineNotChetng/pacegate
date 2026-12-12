@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createApp } from '../src/server/app.js';
 import { BUILTIN_PRICES, modelKey } from '../src/shared/pricing.js';
@@ -8,6 +8,20 @@ import { BUILTIN_PRICES, modelKey } from '../src/shared/pricing.js';
 export const FIXTURES = join(import.meta.dirname, 'fixtures');
 export const fixture = (name) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
 export const TRANSCRIPT_FIXTURE = join(FIXTURES, 'transcript-claude-2.1.346');
+export const FIXTURE_SESSION = 'e387c693-07f9-4f3b-afd0-c828043223cf';
+const FIXTURE_FILES = ['session.jsonl', 'session/subagents/agent-a41b8445d4bb92ece.jsonl', 'session/subagents/model-calls/calls.jsonl.record'];
+export const fixtureText = () => FIXTURE_FILES.map((f) => readFileSync(join(TRANSCRIPT_FIXTURE, f), 'utf8'));
+
+/** Copy the real transcript set into <dir>/<session>.jsonl (+ <session>/subagents/...), timestamps set to now. */
+export function copyFixture(dir, sid = FIXTURE_SESSION) {
+  const now = new Date().toISOString();
+  for (const f of FIXTURE_FILES) {
+    const dest = join(dir, f.replace(/^session/, sid));
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, readFileSync(join(TRANSCRIPT_FIXTURE, f), 'utf8').replace(/"timestamp":"[^"]+"/g, `"timestamp":"${now}"`));
+  }
+  return join(dir, `${sid}.jsonl`);
+}
 
 export function tmp(prefix = 'pacegate-test-') {
   const dir = mkdtempSync(join(tmpdir(), prefix));
