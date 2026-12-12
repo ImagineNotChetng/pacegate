@@ -50,7 +50,7 @@ Everything. There is no in-place upgrade and no data migration. See [docs/migrat
 ### Fixed
 
 - #3: the dashboard returned 404 because the built files were never shipped. The npm package and Docker image now include the built dashboard, and CI checks it.
-- #2: the README pointed to a Dockerfile path that did not exist, and the Docker image was not published. The Dockerfile now lives at `docker/Dockerfile`, and the image is built in CI and published to GHCR.
+- #2: the README pointed to a Dockerfile path that did not exist, and the Docker image was not published. The Dockerfile now lives at `docker/Dockerfile`; CI builds and smoke-tests the image, and it is published to GHCR as `ghcr.io/farisbasha/pacegate`.
 - Hooks could not write their cache in a real install, so pause and offline limits did not work; a server that could not be reached held prompts for about 5 seconds and then let them through.
 - Budget windows always used UTC midnight, and the client could backdate usage.
 - `--yes` was ignored, and enrollment printed `Registered as "undefined"`.

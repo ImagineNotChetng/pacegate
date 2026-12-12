@@ -111,7 +111,7 @@ Pacegate: your Claude Code access is paused by your admin. Message: Back on Mond
 
 Payloads:
 
-```json
+```js
 // kind "slack"
 { "text": "Pacegate: Dana Lee reached 100% of Personal · $10.00/day ($10.50 / $10.00 estimated)" }
 
@@ -153,7 +153,7 @@ Model ids from the Anthropic API, Amazon Bedrock and Google Vertex AI are all re
 
 ## Fail mode and strict mode
 
-**Dashboard: Settings → Enforcement** (API settings field `fail_mode`), and `pacegate enroll --strict` per machine.
+**Dashboard: Settings → Enforcement → When the server is unreachable: Open or Strict** (API settings field `fail_mode`: `open` or `closed`), and `pacegate enroll --strict` per machine.
 
 What happens when a developer's machine cannot reach the server:
 

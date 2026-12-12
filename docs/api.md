@@ -76,7 +76,7 @@ curl -b jar -H 'Content-Type: application/json' -H 'X-Pacegate: 1' \
 
 `GET /api/settings` → Settings. `PATCH /api/settings` with any subset → Settings.
 
-```json
+```jsonc
 {
   "org_name": "Acme",
   "timezone": "Europe/Berlin",
@@ -111,7 +111,7 @@ Ranges: `fail_mode` `open` or `closed`; `warn_pct` 1 to 100; `retention_days` 7 
 
 ## Developers (users)
 
-```json
+```js
 {
   "id": 7, "name": "Dana Lee", "email": "dana@example.com",
   "team_id": 1, "team_name": "Platform",
@@ -143,7 +143,7 @@ Ranges: `fail_mode` `open` or `closed`; `warn_pct` 1 to 100; `retention_days` 7 
 
 ## Budgets
 
-```json
+```js
 Budget = {
   "id": 3, "scope": "team", "subject_id": 1, "per_member": true,
   "metric": "usd", "period": "day", "limit": 10,
@@ -170,9 +170,9 @@ BudgetState = Budget + {
 
 `POST /api/users/:id/enroll-codes` with `{}` → 201:
 
-```json
+```jsonc
 {
-  "code": "PG-7Q4M-X2KD-9TRA-WB3H-HJ6N-PZ",
+  "code": "PG-7Q4M-X2KD-9TRA-WB3H-HJ6N-PZ8C-W1",
   "expires_at": "...",
   "commands": {
     "mac": "sudo npx -y pacegate@2 enroll https://pacegate.example.com PG-...",
@@ -192,7 +192,7 @@ Codes are random (130 bits), single use, valid for 24 hours, and stored hashed, 
 | GET | `/api/devices?user_id=` | `{"items": [Device]}` |
 | DELETE | `/api/devices/:id` | 204. Revokes the device token; the machine's hooks then follow the fail mode. |
 
-```json
+```js
 Device = {
   "id": 3, "user_id": 7, "user_name": "Dana Lee", "hostname": "danas-mbp", "platform": "darwin", "os_user": "dana",
   "claude_version": "2.1.346", "pacegate_version": "2.0.0", "strict": false, "fail_mode": "open",
@@ -252,7 +252,7 @@ Used by `pacegate enroll`, the hooks and `pacegate status`. Documented so you ca
 
 **`POST /api/v1/enroll`** (no auth; 10 failed attempts per IP address in 15 minutes → 429)
 
-```json
+```js
 // request
 { "code": "PG-...", "device": { "hostname": "danas-mbp", "platform": "darwin", "os_user": "dana",
   "claude_version": "2.1.346", "pacegate_version": "2.0.0", "strict": false } }
@@ -265,7 +265,7 @@ An unknown, used or expired code gets 400 `invalid_code`.
 
 **`POST /api/v1/decide`**: asked by the hooks.
 
-```json
+```js
 // request
 { "event": "prompt", "session_id": "uuid", "model": null, "to_model": null, "project": null }
 // response
@@ -284,7 +284,7 @@ An unknown, used or expired code gets 400 `invalid_code`.
 - `decision` (`allow`, `warn` or `block`) is for this event. `tool_decision` says whether tool calls should continue: only a pause, a hard budget or a disallowed session model stops them.
 - `project` (the working folder's name) is stored only when project collection is on.
 
-**`GET /api/v1/me`**: used by `pacegate status`, `pacegate doctor` and the status line. Returns the same fields as `decide` (with `decision` reflecting what the next prompt would get, without model rules), plus `pause_message`, `user: {"id", "name", "team"}`, `org_name`, `timezone`, `usage: {"day", "week", "month"}` and `device: {"id", "created_at", "last_usage_at"}`. Nothing is recorded.
+**`GET /api/v1/me`**: used by `pacegate status`, `pacegate doctor` and the status line. Returns the same fields as `decide` (with `decision` reflecting what the next prompt would get, without model rules), plus `pause_message`, `user: {"id", "name", "team"}`, `org_name`, `timezone`, `usage: {"day", "week", "month"}` and `device: {"id", "created_at", "last_usage_at"}`. It updates the device's last-seen time; no activity is recorded.
 
 **`POST /api/v1/usage`**: sent by the background usage reporter after each turn. Body up to 2 MB and 1000 records.
 

@@ -112,7 +112,7 @@ Expected. Usage is reported at the end of each turn (and every 15 seconds during
 Pacegate estimates from token counts and list prices. Differences come from contracted prices (set custom prices in **Settings → Pricing**), from seat plans where usage inside the allowance isn't billed per token, from usage on machines that are not enrolled, and from usage before enrollment, which is never counted.
 
 **"Pacegate: cannot reach your usage server ... strict mode"**
-The machine is in strict mode and the server couldn't be reached for more than 5 minutes. Fix connectivity, or switch the organization to fail mode `open` in **Settings → Enforcement** (machines enrolled with `--strict` stay strict until enrolled again without it).
+The machine is in strict mode and the server couldn't be reached for more than 5 minutes. Fix connectivity, or choose **Open** under **Settings → Enforcement → When the server is unreachable** (machines enrolled with `--strict` stay strict until enrolled again without it).
 
 **"This device was revoked by your admin"**
 The device token no longer works. Enroll again with a new code, or uninstall.

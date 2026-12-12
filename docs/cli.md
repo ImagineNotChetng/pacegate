@@ -60,7 +60,10 @@ docker compose -f docker/compose.yml exec pacegate node bin/pacegate.js admin re
 
 ### `pacegate demo-seed`
 
-Fills an **empty** database with fictional developers, teams, budgets and about a month of usage, so you can try the dashboard. It refuses to run on a database that already has data. `--password <pw>` sets the demo admin's password. Don't run it against your real data directory.
+Fills an **empty** database with fictional developers, teams, budgets and about a month of usage, so you can try the dashboard. It refuses to run if the database already has developers, teams, budgets or usage. Don't run it against your real data directory.
+
+- With no admin yet, it creates one: `--username` (default `admin`) and `--password` (default: a random password, printed at the end).
+- If an admin already exists (for example one created from `ADMIN_PASSWORD`), pass that admin's `--username` and `--password`.
 
 ```sh
 npx pacegate@2 demo-seed --data ./demo-data
@@ -147,7 +150,7 @@ Exit status: 1 if any line is FAIL, otherwise 0.
 
 ### `pacegate uninstall`
 
-Removes Pacegate from this machine. Needs admin rights. Asks for confirmation unless `--yes` is given.
+Removes Pacegate from this machine. Needs admin rights. In a terminal it asks for confirmation unless `--yes` is given; without a terminal (scripts, MDM) it proceeds without asking.
 
 - Removes only Pacegate's hook entries (and its status line, putting back the previous one) from the managed settings file. Other settings are kept.
 - Deletes the `pacegate/` folder and the `/usr/local/bin/pacegate` script.

@@ -35,7 +35,7 @@ Teams where **every developer is individually licensed**:
 Mixed fleets are fine. One server covers seat users and API or cloud users together.
 
 > [!WARNING]
-> **Pacegate is not a way to share one account.** Anthropic's Consumer Terms say: *"You may not share your Account login information, Anthropic API key, or Account credentials with anyone else. You also may not make your Account available to anyone else."* Team seats are assigned to one named person. Pacegate has no feature for sharing or pooling an account or a seat. First-run setup asks the admin to confirm that every enrolled developer has their own seat or a company credential. Version 1.x was marketed for sharing a subscription. That was wrong, and 2.0 removes it.
+> **Pacegate is not a way to share one account.** Anthropic's Consumer Terms say: *"You may not share your Account login information, Anthropic API key, or Account credentials with anyone else. You also may not make your Account available to anyone else."* Team plan seats are assigned to one named person ([Claude Help Center](https://support.claude.com/en/articles/12004354)). Pacegate has no feature for sharing or pooling an account or a seat. First-run setup asks the admin to confirm that every enrolled developer has their own seat or a company credential. Version 1.x was marketed for sharing a subscription. That was wrong, and 2.0 removes it.
 >
 > Sources: [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) (section 2), [Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance). This is not legal advice. If you are unsure whether your setup is allowed, ask Anthropic sales or your own counsel.
 
@@ -76,6 +76,13 @@ docker run -d --name pacegate --restart unless-stopped \
   -p 8787:8787 -v pacegate-data:/data \
   -e ADMIN_PASSWORD='choose-a-long-password' \
   ghcr.io/farisbasha/pacegate:2
+```
+
+Or with Docker Compose (add `--profile https` and `DOMAIN=...` for automatic HTTPS with Caddy, see [docs/install.md](docs/install.md#docker-compose-with-https-caddy)):
+
+```sh
+git clone https://github.com/farisbasha/pacegate.git && cd pacegate
+ADMIN_PASSWORD='choose-a-long-password' docker compose -f docker/compose.yml up -d
 ```
 
 Or with Node.js 22.5+: `ADMIN_PASSWORD='choose-a-long-password' npx pacegate@2 server --port 8787 --data ./pacegate-data`
@@ -160,9 +167,9 @@ Full inventory, a template notice for employees and notes on legal bases: [docs/
 - **Usage is counted after each turn**, so a long turn can go past a budget before the next prompt is blocked. Once a hard budget is reached, tool calls in a running turn are denied.
 - **Seat plans:** on Team and Enterprise seats, usage within the seat allowance is not billed per token. There, dollar budgets are a usage-equivalent measure, not your invoice.
 - **claude.ai server-managed settings and MDM profiles take precedence over the file.** Under Claude Code's default `"first-wins"` behaviour, if your organization delivers any policy through the claude.ai admin console or an MDM profile, Claude Code ignores the managed settings file completely, Pacegate's hooks included. Then nothing is metered or enforced. Fix: add `"managedSourcesBehavior": "merge"` to that higher source, or deploy Pacegate's hook entries through it. `pacegate doctor` detects this and says so. See [docs/troubleshooting.md](docs/troubleshooting.md#higher-managed-source).
-- **Fail mode.** By default Claude Code keeps working when the server is unreachable (fail open). Strict mode (`enroll --strict`, or **Fail mode: closed** in Settings) blocks prompts instead, after a 5-minute grace period. Developers see which mode applies in `pacegate status`.
+- **Fail mode.** By default Claude Code keeps working when the server is unreachable (fail open). Strict mode (`enroll --strict` on a machine, or **Strict** under Settings → Enforcement for everyone) blocks prompts instead, after a 5-minute grace period. Developers see which mode applies in `pacegate status`.
 - **Model rules** apply when the session's model is known: on a `/model` switch, or after the session's first usage report. So a disallowed default model is usually blocked from the second prompt onward.
-- **What was tested:** metering and enforcement were checked end to end with Claude Code 2.1.346 on macOS. Linux, Windows and MDM rollouts follow the documented managed-settings paths but have had less real-world testing. Please [report problems](https://github.com/farisbasha/pacegate/issues/new/choose) with `pacegate doctor` output.
+- **What was tested:** usage metering (including subagents and `/compact`), prompt blocking, warnings and pause were checked end to end with a real Claude Code 2.1.346 on macOS. The tool-call, model-switch and status line hooks are covered by automated tests but have not yet been watched firing in a live session. Linux, Windows and MDM rollouts follow the documented managed-settings paths but have had less real-world testing. Please [report problems](https://github.com/farisbasha/pacegate/issues/new/choose) with `pacegate doctor` output.
 - **Not covered:** Claude Code calls that are written neither to the transcript nor to its model-call log are not metered. None were found in testing.
 
 ## Configuration
@@ -184,11 +191,11 @@ All of these are reasonable tools. They solve different problems.
 |---|---|---|---|---|
 | What it is | Hooks on each machine and one small server | Self-hosted gateway built into the `claude` binary | General LLM proxy with virtual keys | Local CLI that reads your transcripts |
 | In the request path | No | Yes | Yes | No |
-| Team and Enterprise seats | Yes | No: it replaces the claude.ai sign-in | No: works with API and cloud keys | Yes, for one person |
+| Team and Enterprise seats | Yes | No: it replaces the claude.ai sign-in | Not its focus: built around API and cloud keys | Yes, for one person |
 | API key, Bedrock, Vertex | Yes | Yes | Yes | Yes, for one person |
 | Per-user budgets | Day, week or month; USD or tokens; soft and hard | Day, week or month; USD caps per user, group and org | Budgets per key, team and user | No |
 | How strong the limit is | Client-side guardrail | Enforced on the server | Enforced in the proxy | None |
-| Team dashboard | Yes, live | Spend views and Admin API | Admin UI | No (personal) |
+| Team view | Yes, live dashboard | Spend in `/usage` and the status line, Admin API | Admin UI | No (personal) |
 | Needs | Docker or Node.js 22.5+, no external database | OIDC identity provider, PostgreSQL, Linux, private network | A proxy deployment (see its docs) | Nothing |
 
 If your organization uses API keys or cloud credentials and already has an identity provider, the **Claude apps gateway** gives stronger, server-side enforcement. Use it. Pacegate is for teams that want something lighter, have seat users, or mix seats and keys. **ccusage** is a great personal tool and works alongside Pacegate. The comparison is based on each project's documentation as of December 2026; tell us if something is out of date.
@@ -199,7 +206,7 @@ If your organization uses API keys or cloud credentials and already has an ident
 No. Hooks read only the token counts and model of each reply. Prompt text, responses, code and file contents never leave the machine. The project folder name is sent only if the admin turns it on.
 
 **Does it slow Claude Code down?**
-The prompt check waits for the server, capped at 1.5 seconds; it usually takes a few milliseconds. Tool checks use a local cache. Usage reporting runs in a detached background process.
+The prompt check waits for the server, capped at 1.5 seconds; on a nearby server it typically takes tens of milliseconds. Tool checks use a local cache. Usage reporting runs in a detached background process.
 
 **What happens when the server is down?**
 By default, Claude Code keeps working and usage reports wait in a local queue. In strict mode, prompts are blocked after a 5-minute grace period.

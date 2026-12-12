@@ -18,7 +18,7 @@ Pacegate 2.0 is the successor of `claude-code-limiter` (npm `@howincodes/claude-
 | `sudo npx @howincodes/claude-code-limiter setup --code ... --server ...` | `sudo npx -y pacegate@2 enroll <server-url> <code>` |
 | `allowManagedHooksOnly: true` always, plus a root watchdog (launchd, systemd, scheduled task) restoring files every 5 minutes | Only Pacegate's hook entries are added. No watchdog. Opt-in strict mode (`--strict`) is shown to the developer. |
 | Overwrote the existing `SessionStart`, `UserPromptSubmit`, `Stop` and `PreToolUse` managed hooks | Merges with existing managed settings and removes only its own entries on uninstall |
-| Two server packages, Express, `better-sqlite3`, port 3000, dashboard at `/dashboard` | One package with zero runtime dependencies, `node:sqlite`, port 8787, dashboard at `/` |
+| Separate CLI and server packages, Express, `better-sqlite3`, port 3000, dashboard at `/dashboard` | One package with zero runtime dependencies, `node:sqlite`, port 8787, dashboard at `/` |
 | Single shared admin password (default `changeme` in compose) | Admin accounts with hashed passwords, rate-limited sign-in, audit log |
 | Unauthenticated WebSocket live feed | Live feed (server-sent events) for signed-in admins only |
 | Hook config could be redirected with an environment variable | Config is read from a fixed location only |
