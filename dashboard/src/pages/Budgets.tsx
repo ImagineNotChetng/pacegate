@@ -54,7 +54,30 @@ export function BudgetsPage() {
             if (!rows.length) return null
             return (
               <Panel key={g.scope} title={g.title} description={g.hint} bodyClass="!px-0 !pb-0">
-                <div className="relative overflow-x-auto">
+                <ul className="divide-y divide-line border-t border-line sm:hidden">
+                  {rows.map((b) => {
+                    const sj = subject(b)
+                    return (
+                      <li key={b.id} className="px-5 py-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="truncate font-medium text-ink">{sj.link ? <a className="hover:text-accent" href={href(sj.link)}>{sj.name}</a> : sj.name}</div>
+                            <div className="num mt-0.5 text-[13px] text-ink">{metricValue(b.metric, b.limit)} <span className="text-ink-3">{periodText[b.period]}</span></div>
+                            <div className="mt-0.5 text-[12.5px] text-ink-3">
+                              {[b.scope === 'user' ? null : b.per_member ? 'Each member' : 'Pooled', `warns at ${b.warn_pct ?? settings.warn_pct}%`].filter(Boolean).join(', ')}
+                            </div>
+                          </div>
+                          {b.hard ? <Tag tone="block">Block</Tag> : <Tag>Warn only</Tag>}
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          <Button size="sm" onClick={() => setEditing(b)}>Edit</Button>
+                          <Button size="sm" variant="danger-ghost" onClick={() => setDeleting(b)}>Delete</Button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <div className="relative hidden overflow-x-auto sm:block">
                   <table className="w-full min-w-[640px] table-fixed">
                     <colgroup><col className="w-[26%]" /><col className="w-[22%]" /><col className="w-[15%]" /><col className="w-[15%]" /><col className="w-[12%]" /><col className="w-[10%]" /></colgroup>
                     <thead className="border-y border-line bg-surface-2/50">

@@ -89,7 +89,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
         <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!username || !password}>Sign in</Button>
       </form>
       <p className="mt-6 text-[12.5px] leading-relaxed text-ink-3">
-        Forgot the password? Restart the server with <code className="font-mono text-ink-2">ADMIN_PASSWORD</code> set, or ask another admin.
+        Forgot the password? Another admin can remove and re-add your account under Settings, Admins.
       </p>
     </AuthFrame>
   )

@@ -74,7 +74,7 @@ export function UserDetailPage({ id }: { id: number }) {
               <h1 className="truncate font-display text-[26px] font-[650] tracking-[-0.01em] text-ink">{user.name}</h1>
               <StateBadge state={user.state} />
             </div>
-            <p className="mt-0.5 truncate text-sm text-ink-2">
+            <p className="mt-0.5 break-words text-sm text-ink-2 sm:truncate">
               {[user.email, user.team_name ? `Team ${user.team_name}` : 'No team', user.last_seen_at ? `seen ${ago(user.last_seen_at, now)}` : 'not seen yet'].filter(Boolean).join(', ')}
             </p>
           </div>
