@@ -1,6 +1,7 @@
 // Minimal router, body parsing, errors, static files. No framework.
 import { createGunzip } from 'node:zlib';
-import { readFileSync, statSync, createReadStream, existsSync } from 'node:fs';
+import { readFileSync, statSync, createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, resolve, extname, sep } from 'node:path';
 
 export class HttpError extends Error {
@@ -108,28 +109,54 @@ export function placeholderHtml(version) {
 <p>API health: <a href="/healthz">/healthz</a>. Build the dashboard with <code>npm run build:dashboard</code>, or use the published npm package or Docker image, which include it.</p></body></html>`;
 }
 
+/**
+ * Static dashboard. Hashed files under /assets/ are cached for a year (immutable). index.html (and the SPA
+ * fallback) is "no-cache" with an ETag, so browsers always revalidate and a rebuilt dist is picked up without a
+ * restart: the file is re-read when its mtime or size changes.
+ */
 export function makeStatic(distDir, version) {
   const root = resolve(distDir);
-  const hasDist = existsSync(join(root, 'index.html'));
-  let indexHtml = null;
-  return function serveStatic(req, res, pathname) {
-    if (!hasDist) {
-      return send(res, 200, placeholderHtml(version), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP });
+  const indexFile = join(root, 'index.html');
+  let index = null; // { key, body, etag }
+
+  function loadIndex() {
+    let st;
+    try { st = statSync(indexFile); } catch { index = null; return null; }
+    const key = `${st.mtimeMs}:${st.size}`;
+    if (!index || index.key !== key) {
+      const body = readFileSync(indexFile);
+      index = { key, body, etag: `"${createHash('sha1').update(body).digest('base64url').slice(0, 22)}"` };
     }
+    return index;
+  }
+
+  function sendIndex(req, res) {
+    const idx = loadIndex();
+    if (!idx) return send(res, 200, placeholderHtml(version), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP });
+    const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', ETag: idx.etag };
+    if (etagMatches(req, idx.etag)) return send(res, 304, undefined, headers);
+    return send(res, 200, req.method === 'HEAD' ? '' : idx.body, headers);
+  }
+
+  return function serveStatic(req, res, pathname) {
     let rel;
     try { rel = decodeURIComponent(pathname); } catch { rel = '/'; }
+    if (rel === '/' || rel === '/index.html') return sendIndex(req, res);
     const file = resolve(root, '.' + rel);
     if (file.startsWith(root + sep) && extname(file)) {
       try {
         const st = statSync(file);
         if (st.isFile()) {
           const immutable = rel.startsWith('/assets/');
-          res.writeHead(200, {
+          const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+          const headers = {
             ...SEC_HEADERS, 'Content-Security-Policy': CSP,
             'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
-            'Content-Length': st.size,
             'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-          });
+            ETag: etag,
+          };
+          if (etagMatches(req, etag)) { res.writeHead(304, headers); return res.end(); }
+          res.writeHead(200, { ...headers, 'Content-Length': st.size });
           if (req.method === 'HEAD') return res.end();
           return createReadStream(file).pipe(res);
         }
@@ -137,9 +164,15 @@ export function makeStatic(distDir, version) {
       if (rel.startsWith('/assets/')) return send(res, 404, { error: 'not_found', message: 'Not found' });
     }
     // SPA fallback
-    if (!indexHtml) indexHtml = readFileSync(join(root, 'index.html'));
-    return send(res, 200, indexHtml, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache' });
+    return sendIndex(req, res);
   };
+}
+
+function etagMatches(req, etag) {
+  const inm = req.headers['if-none-match'];
+  if (!inm) return false;
+  const bare = (t) => t.trim().replace(/^W\//, '');
+  return inm.split(',').some((t) => t.trim() === '*' || bare(t) === bare(etag));
 }
 
 export function clientIp(req, trustProxy) {

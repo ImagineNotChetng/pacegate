@@ -1,5 +1,5 @@
 // Activity log + alert fan-out (SSE + webhooks). Budget crossings fire once per user+budget+window+level.
-import { formatUsd } from '../shared/money.js';
+import { formatUsd, formatAmount, formatTokens } from '../shared/money.js';
 
 const WEBHOOK_EVENTS = new Set(['warn', 'block', 'pause', 'runaway']);
 
@@ -28,10 +28,10 @@ export class Alerts {
       if (b.state === 'ok') continue;
       const level = b.state;
       if (!this.once(`${level}:${b.id}:${user.id}:${b.window_start}`)) continue;
-      const amount = b.metric === 'usd' ? `${formatUsd(b.used)} / ${formatUsd(b.limit)}` : `${Math.round(b.used)} / ${b.limit} tokens`;
+      const amount = b.metric === 'usd' ? `${formatUsd(b.used)} / ${formatUsd(b.limit)} estimated` : `${formatTokens(b.used)} / ${formatAmount('tokens', b.limit)}`;
       const msg = level === 'block'
-        ? `${user.name} reached 100% of ${b.label} (${amount} estimated)`
-        : `${user.name} is at ${Math.round(b.pct)}% of ${b.label} (${amount} estimated)`;
+        ? `${user.name} reached 100% of ${b.label} (${amount})`
+        : `${user.name} is at ${Math.round(b.pct)}% of ${b.label} (${amount})`;
       this.activity(level === 'block' ? 'block' : 'warn', user, msg, { budget_id: b.id, pct: b.pct, hard: b.hard }, b);
     }
   }

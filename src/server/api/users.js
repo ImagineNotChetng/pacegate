@@ -147,7 +147,7 @@ export default function register(r, ctx) {
       code, expires_at: expires,
       commands: { mac: `sudo ${cmd}`, linux: `sudo ${cmd}`, windows: `${cmd}   (run in an Administrator terminal)` },
       mdm: {
-        note: 'MDM / scripted rollout: run the enroll command as root/Administrator from your MDM tool with --yes (non-interactive). It installs the Pacegate runtime and adds only these hook entries to managed settings (no env, no telemetry settings; a status line only with --statusline). <NODE> and <PACEGATE_BIN> become absolute paths on the machine. The device token is issued at enrollment and stored in the Pacegate config file, not in managed settings.',
+        note: 'MDM / scripted rollout: run the enroll command as root/Administrator from your MDM tool with --yes (non-interactive). It installs the Pacegate runtime and adds only these hook entries to managed settings, nothing else (a status line only with --statusline). <NODE> and <PACEGATE_BIN> become absolute paths on the machine. The device token is issued at enrollment and stored in the Pacegate config file, not in managed settings.',
         managed_settings_json: { hooks: pacegateHooks('<NODE>', '<PACEGATE_BIN>').hooks },
       },
     };

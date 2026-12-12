@@ -2,11 +2,18 @@
 import { join, resolve } from 'node:path';
 import { createApp } from './app.js';
 
+export const flagValue = (argv, name) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
+
+/** Data directory: --data, else DATA_DIR, else ./data (same rule for server, demo-seed and admin commands). */
+export function dataDirFrom(argv = [], env = process.env) {
+  return resolve(flagValue(argv, 'data') || env.DATA_DIR || join(process.cwd(), 'data'));
+}
+
 export async function startServer(argv = [], env = process.env) {
-  const flag = (name) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
+  const flag = (name) => flagValue(argv, name);
   const port = Number(flag('port') || env.PORT || 8787);
   const host = flag('host') || env.HOST || '0.0.0.0';
-  const dataDir = resolve(flag('data') || env.DATA_DIR || join(process.cwd(), 'data'));
+  const dataDir = dataDirFrom(argv, env);
   const app = await createApp({
     dbFile: join(dataDir, 'pacegate.db'),
     distDir: env.PACEGATE_DASHBOARD_DIR || undefined,

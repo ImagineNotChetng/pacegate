@@ -57,14 +57,15 @@ export class UsageCtx {
   }
 }
 
-function budgetLabel(b, teamName) {
+/** audience 'developer' (device API: "Your budget") or 'admin' (dashboard, alerts, webhooks: "Personal"). */
+function budgetLabel(b, teamName, audience = 'admin') {
   const amt = `${formatAmount(b.metric, b.limit)}/${PERIOD_WORD[b.period]}`;
-  if (b.scope === 'user') return `Your budget · ${amt}`;
+  if (b.scope === 'user') return `${audience === 'developer' ? 'Your budget' : 'Personal'} · ${amt}`;
   if (b.scope === 'team') return `Team ${teamName || ''} · ${amt}${b.per_member ? ' each' : ' (shared)'}`.replace('  ', ' ');
   return `Organization · ${amt}${b.per_member ? ' each' : ' (shared)'}`;
 }
 
-export function budgetState(ctx, b, user, teamName) {
+export function budgetState(ctx, b, user, teamName, audience = 'admin') {
   const warnPct = b.warn_pct ?? ctx.db.settings().warn_pct ?? 80;
   const w = ctx.windows[b.period];
   let scope;
@@ -80,7 +81,7 @@ export function budgetState(ctx, b, user, teamName) {
   return {
     ...b, used: b.metric === 'usd' ? Math.round(used * 1e6) / 1e6 : used, pct, state,
     effective_warn_pct: warnPct,
-    window_start: w.start.toISOString(), resets_at: w.end.toISOString(), label: budgetLabel(b, teamName),
+    window_start: w.start.toISOString(), resets_at: w.end.toISOString(), label: budgetLabel(b, teamName, audience),
   };
 }
 
@@ -102,9 +103,14 @@ export function budgetsForUser(db, user) {
 
 const RANK = { ok: 0, warn: 1, block: 2 };
 
-/** Full evaluation of one user. */
-export function evaluateUser(ctx, user) {
-  const budgets = budgetsForUser(ctx.db, user).map((b) => budgetState(ctx, b, user, user.team_name));
+/** A developer-facing BudgetState relabeled for admins (activity, webhooks). */
+export function forAdmin(b) {
+  return b && b.scope === 'user' ? { ...b, label: b.label.replace(/^Your budget\b/, 'Personal') } : b;
+}
+
+/** Full evaluation of one user. audience: 'admin' (default) or 'developer' (labels only). */
+export function evaluateUser(ctx, user, audience = 'admin') {
+  const budgets = budgetsForUser(ctx.db, user).map((b) => budgetState(ctx, b, user, user.team_name, audience));
   budgets.sort((a, b) => RANK[b.state] - RANK[a.state] || b.pct - a.pct);
   let state = budgets.reduce((s, b) => (RANK[b.state] > RANK[s] ? b.state : s), 'ok');
   if (user.status === 'paused') state = 'paused';
@@ -142,7 +148,7 @@ export function decide(db, deviceRow, body, now = new Date()) {
   const ctx = new UsageCtx(db, now);
   const settings = db.settings();
   const user = loadUser(db, deviceRow.user_id);
-  const ev = evaluateUser(ctx, user);
+  const ev = evaluateUser(ctx, user, 'developer');
   const usage = ctx.usageFor({ userId: user.id });
   const event = body.event;
   let decision = 'allow', reason = '', activity = null;

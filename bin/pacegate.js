@@ -6,6 +6,8 @@ const HELP = `pacegate - budgets, model rules and a live usage dashboard for Cla
 
 Usage:
   pacegate server [--port 8787] [--host 0.0.0.0] [--data ./data]   run the server
+  pacegate admin reset-password <username> [--data ./data]         (server host) set a new temporary admin password
+  pacegate demo-seed [--data ./data] [--password <pw>]             fill an EMPTY database with fictional demo data
   pacegate enroll <server-url> <code> [--strict] [--statusline] [--yes]
                                                                    enroll this machine (admin rights)
   pacegate status                                                  your usage, budgets and what is monitored
@@ -17,6 +19,30 @@ Usage:
   pacegate --version
 `;
 
+/**
+ * Load a server-side module (needs node:sqlite). Before Node 22.13 node:sqlite is behind --experimental-sqlite:
+ * re-exec with the flag if needed (returns null in this process then).
+ */
+async function loadServer(file) {
+  const origEmit = process.emitWarning;
+  process.emitWarning = (w, ...a) => (String(w?.message ?? w).includes('SQLite') ? undefined : origEmit.call(process, w, ...a));
+  try { await import('node:sqlite'); } catch {
+    if (!process.execArgv.includes('--experimental-sqlite')) {
+      const { spawn } = await import('node:child_process');
+      const c = spawn(process.execPath, ['--experimental-sqlite', ...process.argv.slice(1)], { stdio: 'inherit' });
+      for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => c.kill(s));
+      c.on('exit', (code) => process.exit(code ?? 1));
+      return null;
+    }
+    console.error(`pacegate ${cmd} needs Node.js >= 22.5 with node:sqlite.`);
+    process.exit(1);
+  }
+  try { return await import(`../src/server/${file}`); } catch (e) {
+    if (e.code === 'ERR_MODULE_NOT_FOUND') { console.error(`The server is not part of this installed copy. Run it with: npx pacegate ${cmd}`); process.exit(1); }
+    throw e;
+  }
+}
+
 async function main() {
   switch (cmd) {
     case 'hook': return (await import('../src/cli/hook.js')).runHook(rest[0]);
@@ -26,28 +52,9 @@ async function main() {
       const { loadConfig } = await import('../src/cli/hook.js');
       return (await import('../src/cli/usage.js')).runUsageFlush(rest, loadConfig());
     }
-    case 'server': {
-      // node:sqlite is behind --experimental-sqlite before Node 22.13: re-exec with the flag if needed.
-      const origEmit = process.emitWarning;
-      process.emitWarning = (w, ...a) => (String(w?.message ?? w).includes('SQLite') ? undefined : origEmit.call(process, w, ...a));
-      try { await import('node:sqlite'); } catch {
-        if (!process.execArgv.includes('--experimental-sqlite')) {
-          const { spawn } = await import('node:child_process');
-          const c = spawn(process.execPath, ['--experimental-sqlite', ...process.argv.slice(1)], { stdio: 'inherit' });
-          for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => c.kill(s));
-          c.on('exit', (code) => process.exit(code ?? 1));
-          return;
-        }
-        console.error('pacegate server needs Node.js >= 22.5 with node:sqlite.');
-        process.exit(1);
-      }
-      let mod;
-      try { mod = await import('../src/server/index.js'); } catch (e) {
-        if (e.code === 'ERR_MODULE_NOT_FOUND') { console.error('The server is not part of this installed copy. Run it with: npx pacegate server'); process.exit(1); }
-        throw e;
-      }
-      return mod.startServer(rest);
-    }
+    case 'server': return (await loadServer('index.js'))?.startServer(rest);
+    case 'demo-seed': return (await loadServer('demo-seed.js'))?.runDemoSeed(rest);
+    case 'admin': return (await loadServer('admin-cli.js'))?.runAdminCli(rest);
     case 'enroll': return (await import('../src/cli/enroll.js')).runEnroll(rest);
     case 'uninstall': return (await import('../src/cli/uninstall.js')).runUninstall(rest);
     case 'status': return (await import('../src/cli/status.js')).runStatus(rest);

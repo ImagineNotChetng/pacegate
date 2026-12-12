@@ -23,7 +23,7 @@ export default function register(r, ctx) {
     const lines = [];
     const metric = (name, help, type) => { lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`); };
     metric('pacegate_up', 'Pacegate server is up', 'gauge'); lines.push('pacegate_up 1');
-    metric('pacegate_usage_usd', 'Estimated USD (Claude Code cost estimate) in the current window', 'gauge');
+    metric('pacegate_usage_usd', 'Estimated USD (token counts x price list) in the current window', 'gauge');
     metric('pacegate_usage_tokens', 'Tokens in the current window', 'gauge');
     metric('pacegate_budget_used_ratio', 'Budget used / limit', 'gauge');
     metric('pacegate_user_paused', '1 if the user is paused', 'gauge');

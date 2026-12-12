@@ -2,7 +2,7 @@
 import { HttpError } from '../http.js';
 import { parse } from '../../shared/schema.js';
 import { normalizeCode, sha256, randomToken, RateLimiter } from '../auth.js';
-import { decide, UsageCtx, loadUser, evaluateUser } from '../policy.js';
+import { decide, UsageCtx, loadUser, evaluateUser, forAdmin } from '../policy.js';
 import { ingestUsage, MAX_RECORDS } from '../usage.js';
 import { microsToUsd } from '../../shared/money.js';
 import { publicUrl } from './users.js';
@@ -75,7 +75,7 @@ export default function register(r, ctx) {
       if (out.activity.type === 'block') {
         const b = out.response.budgets.find((x) => x.state === 'block');
         if (b && alerts.once(`block:${b.id}:${device.user_id}:${b.window_start}`)) {
-          alerts.activity('block', out.user, `${out.user.name}: ${out.activity.message}`, out.activity.details, b);
+          alerts.activity('block', out.user, `${out.user.name}: ${out.activity.message}`, out.activity.details, forAdmin(b));
         }
       } else {
         const key = `${device.user_id}:${out.activity.type}:${out.model}`;
@@ -85,6 +85,10 @@ export default function register(r, ctx) {
           alerts.activity(out.activity.type, out.user, `${out.user.name}: ${out.activity.message}`, out.activity.details);
         }
       }
+    } else if (out.response.decision === 'warn') {
+      // A warning can start without a new usage report (an admin lowered a limit or the warn %). Record it once per
+      // budget and window, with the same key as the ingest-time crossing, so the feed never gets duplicates.
+      alerts.budgetCrossings(out.user, { budgets: out.response.budgets.filter((b) => b.state === 'warn').map(forAdmin) });
     }
     return out.response;
   }, { auth: 'device', bodyLimit: 64 * 1024 });

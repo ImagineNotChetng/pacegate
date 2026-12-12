@@ -5,6 +5,7 @@ import { microsToUsd } from '../../shared/money.js';
 import { dayKey, windowRange } from '../../shared/windows.js';
 import { audit, limitParam, iso, json } from './util.js';
 
+export const ACTIVITY_TYPES = ['block', 'warn', 'pause', 'resume', 'enroll', 'revoke', 'model_denied', 'runaway', 'alert_failed'];
 const TOK = 'input_tokens + output_tokens + cache_read_tokens + cache_creation_tokens';
 
 function csvCell(v) {
@@ -121,7 +122,7 @@ export default function register(r, ctx) {
     if (query.session_id) { where.push('r.session_id = ?'); params.push(String(query.session_id)); }
     const rows = db.all(`SELECT r.*, u.name AS user_name FROM requests r JOIN users u ON u.id = r.user_id WHERE ${where.join(' AND ')} ORDER BY r.id DESC LIMIT ?`, ...params, limit + 1);
     const items = rows.slice(0, limit).map((x) => ({
-      id: x.id, ts: iso(x.ts), user_id: x.user_id, user_name: x.user_name, session_id: x.session_id, model: x.model, usd: microsToUsd(x.usd_micros),
+      id: x.id, ts: iso(x.ts), event_ts: iso(x.event_ts), user_id: x.user_id, user_name: x.user_name, session_id: x.session_id, model: x.model, usd: microsToUsd(x.usd_micros),
       input_tokens: x.input_tokens, output_tokens: x.output_tokens, cache_read_tokens: x.cache_read_tokens, cache_creation_tokens: x.cache_creation_tokens,
       cache_creation_1h_tokens: x.cache_creation_1h_tokens, web_search_requests: x.web_search_requests,
       duration_ms: x.duration_ms, query_source: x.query_source, price_source: x.price_source,
@@ -133,6 +134,12 @@ export default function register(r, ctx) {
     const limit = limitParam(query.limit);
     const where = ['a.id < ?']; const params = [Number(query.before) || Number.MAX_SAFE_INTEGER];
     if (query.user_id) { where.push('a.user_id = ?'); params.push(Number(query.user_id)); }
+    if (query.types) {
+      const types = [...new Set(String(query.types).split(',').map((t) => t.trim()).filter(Boolean))];
+      const bad = types.filter((t) => !ACTIVITY_TYPES.includes(t));
+      if (bad.length || !types.length) throw new HttpError(400, 'bad_request', `types must be a comma-separated list of: ${ACTIVITY_TYPES.join(', ')}`);
+      where.push(`a.type IN (${types.map(() => '?').join(',')})`); params.push(...types);
+    }
     const rows = db.all(`SELECT a.*, u.name AS user_name FROM activity a LEFT JOIN users u ON u.id = a.user_id WHERE ${where.join(' AND ')} ORDER BY a.id DESC LIMIT ?`, ...params, limit + 1);
     const items = rows.slice(0, limit).map(activityOut);
     return { items, next_before: rows.length > limit ? items[items.length - 1].id : null };

@@ -17,7 +17,8 @@
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "lint": "node scripts/lint.js",
-    "build:dashboard": "node scripts/build-dashboard.js"
+    "build:dashboard": "node scripts/build-dashboard.js",
+    "demo:seed": "node bin/pacegate.js demo-seed"
   },
   "keywords": ["claude-code", "budgets", "usage", "governance", "hooks", "self-hosted"],
   "repository": { "type": "git", "url": "git+https://github.com/farisbasha/pacegate.git" },
