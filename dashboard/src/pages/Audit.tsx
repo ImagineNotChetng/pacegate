@@ -73,12 +73,12 @@ export function AuditPage() {
                   {items.map((e) => (
                     <tr key={e.id}>
                       <Td className="num whitespace-nowrap text-ink-2">{dateTime(e.ts)}</Td>
-                      <Td className="truncate text-ink">{e.admin_username || 'System'}</Td>
+                      <Td className="break-words text-ink">{e.admin_username || 'System'}</Td>
                       <Td>
                         <span className={cx('font-medium', e.action === 'login.failure' || e.action.endsWith('.delete') ? 'text-block' : 'text-ink')}>{describe(e)}</span>
-                        {subject(e) && <div className="truncate text-[12.5px] text-ink-3" title={subject(e)}>{subject(e)}</div>}
+                        {subject(e) && <div className="break-words text-[12.5px] text-ink-3">{subject(e)}</div>}
                       </Td>
-                      <Td className="truncate text-[12.5px] text-ink-3"><span title={detailText(e)}>{detailText(e) || '–'}</span></Td>
+                      <Td className="break-words text-[12.5px] text-ink-3">{detailText(e) || '–'}</Td>
                       <Td className="num truncate text-[12.5px] text-ink-3">{e.ip || '–'}</Td>
                     </tr>
                   ))}

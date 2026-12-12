@@ -227,7 +227,7 @@ export async function mockFetch(method: string, rawPath: string, body: unknown):
       return ok({
         code, expires_at,
         commands: { mac: `sudo npx -y pacegate@2 enroll ${url} ${code}`, linux: `sudo npx -y pacegate@2 enroll ${url} ${code}`, windows: `npx -y pacegate@2 enroll ${url} ${code}   (run in an Administrator terminal)` },
-        mdm: { managed_settings_json: { env: { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp', OTEL_METRICS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json', OTEL_EXPORTER_OTLP_ENDPOINT: url, OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=Bearer <DEVICE_TOKEN>' }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'pacegate hook prompt' }] }] } } },
+        mdm: { note: 'MDM / scripted rollout: run the enroll command with --yes.', managed_settings_json: { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: '"<NODE>" "<PACEGATE_BIN>" hook prompt', timeout: 5 }] }] } } },
       }, 201)
     }
     if (method === 'GET') {

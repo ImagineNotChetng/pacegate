@@ -215,6 +215,8 @@ function PricingSection() {
     const out: Record<string, ModelPrice> = {}
     for (const r of rows) {
       if (!r.key.trim()) { setErr('Every row needs a model name.'); return undefined }
+      const missing = PRICE_COLS.filter((c) => c.k !== 'cache_write_1h' && r[c.k].trim() === '')
+      if (missing.length) { setErr(`"${r.key}": enter ${missing.map((c) => c.l.toLowerCase()).join(', ')} (0 is allowed). Only the 1 h cache write may be empty.`); return undefined }
       const vals = PRICE_COLS.filter((c) => c.k !== 'cache_write_1h' || r.cache_write_1h.trim() !== '').map((c) => Number(r[c.k]))
       if (vals.some((v) => !(v >= 0) || Number.isNaN(v))) { setErr(`Prices for "${r.key}" must be numbers of 0 or more.`); return undefined }
       out[r.key.trim().toLowerCase()] = rowPrice(r)
